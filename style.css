@@ -1,0 +1,19 @@
+:root {
+    color: #f3f6f5;
+    background: #1f2933;
+}
+
+body {
+    margin: 0 auto;
+    max-width: 900;
+}
+
+main {
+    border: 1px solid #cbd5d0;
+    border-radius: 25px;
+    padding: 3%;
+}
+
+h1 {
+    margin: 0;
+}
