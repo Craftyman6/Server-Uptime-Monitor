@@ -3,18 +3,22 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Server Uptime Monitor</title>
   <link rel="stylesheet" href="style.css">
+  <script src="script.js" defer></script>
 </head>
 <body>
     <main>
         <header>
             <h1>Server Uptime Monitor</h1>
+            <label for="ip-input">IP:</label>
+            <input id="ip-input" type="text"  placeholder="192.168.10.1">
+            <div id="ip-validity">Invalid IP</div>
         </header>
         <section>
             <h2>
                 Ping
             </h2>
-            <label for="ip-input">IP:</label>
-            <input id="ip-input" type="text">
+            <button type="button" onclick="ping()"><b>Ping</b></button>
+            <div id="ping-results">Ready for ping</div>
         </section>
     </main>
 </body>

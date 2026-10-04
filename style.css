@@ -9,11 +9,18 @@ body {
 }
 
 main {
-    border: 1px solid #cbd5d0;
+    border: 1px solid gray;
     border-radius: 25px;
     padding: 3%;
 }
 
 h1 {
     margin: 0;
+}
+
+#ping-results, #ip-validity{
+    background-color: gray;
+    max-width: 200px;
+    border-radius: 25px;
+    text-align: center;
 }
