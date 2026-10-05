@@ -24,3 +24,16 @@ h1 {
     border-radius: 25px;
     text-align: center;
 }
+
+#uptimeBar {
+    display: flex;
+    gap: 2px;
+    height: 30px;
+    margin-top: 10px;
+}
+.segment {
+    flex: 1;
+    border-radius: 3px;
+}
+.segment.up   { background: #2ecc71; }
+.segment.down { background: #e74c3c; }

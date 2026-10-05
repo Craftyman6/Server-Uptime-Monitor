@@ -6,7 +6,7 @@ let validIP = false;
 /*
 Initalizes ping to happen after button is pressed.
 */
-function ping() {
+async function ping() {
     const ip = getIP();
     if (ip == null) {
         pingResults.textContent = "Please type a valid IP";
@@ -24,6 +24,8 @@ ping. As a simple simulation of functionality, it currnetly only waits 4
 seconds and randomly sets result status.
 */
 const testDelay = ms => new Promise(res => setTimeout(res, ms));
+
+
 const pingIP = async (ip) => {
     console.log("Pinging host:");
     console.log(ip);
@@ -31,9 +33,65 @@ const pingIP = async (ip) => {
     // TODO: Ping host based on IP.
 
     // Simple test functionality
-    await testDelay(4000);
-    setPingResult(Math.random() < 0.5);
+    await testDelay(500);
+
+    // Returning T/F for status of target for display
+    return Math.random() < 0.5;
 }
+
+// Keeping the logs of pings
+const history = [];
+const MAX_Entries = 72
+const Timing_MS = 5000;
+let monitorTimer = null;
+
+async function recordPing() {
+
+    const ip = getIP();
+    if (ip == null) return;
+
+    const up = await pingIP(ip);
+    setPingResult(up);
+
+    history.push({ time: new Date(), up });
+    if (history.length > MAX_Entries) history.shift();
+    renderUptimeBar();
+
+}
+
+function toggleMonitor() {
+
+    if (monitorTimer) {
+        clearInterval(monitorTimer);
+        monitorTimer = null;
+    } else {
+        recordPing();
+        monitorTimer = setInterval(recordPing, Timing_MS);
+    }
+
+}
+
+// Bar Rendering
+const uptimeBar = document.getElementById("uptimeBar");
+const uptimePercent = document.getElementById("uptimePercent");
+
+function renderUptimeBar() {
+    
+    uptimeBar.innerHTML = "";
+    
+    for (const entry of history) {
+        const seg = document.createElement("div");
+        seg.className = "segment " + (entry.up ? "up" : "down");
+        seg.title = `${entry.time.toLocaleTimeString()} — ${entry.up ? "Up" : "Down"}`;
+        uptimeBar.appendChild(seg);
+    }
+
+    const upCount = history.filter(e => e.up).length;
+    uptimePercent.textContent = history.length
+        ? `${(upCount / history.length * 100).toFixed(1)}% uptime`
+        : "";
+}
+
 
 function setPingResult(status) {
     if (status) {
