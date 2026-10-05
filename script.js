@@ -25,7 +25,7 @@ seconds and randomly sets result status.
 */
 const testDelay = ms => new Promise(res => setTimeout(res, ms));
 
-
+// Still not actual ping, using T/F in place for up/down functionality.
 const pingIP = async (ip) => {
     console.log("Pinging host:");
     console.log(ip);
@@ -39,32 +39,41 @@ const pingIP = async (ip) => {
     return Math.random() < 0.5;
 }
 
-// Keeping the logs of pings
-const history = [];
-const MAX_Entries = 72
-const Timing_MS = 5000;
+
+const history = [];             // Keeping the logs of pings
+const MAX_Entries = 50          // Bar drops first entry after max
+const Timing_MS = 500;
 let monitorTimer = null;
 
+// Record the up/down history by date, push to history
 async function recordPing() {
 
+    // Check for provided IP
     const ip = getIP();
     if (ip == null) return;
 
+    // wait for ping to finsh
     const up = await pingIP(ip);
-    setPingResult(up);
+    setPingResult(pingStatus);
 
-    history.push({ time: new Date(), up });
+    history.push({ time: new Date(), pingStatus });
     if (history.length > MAX_Entries) history.shift();
     renderUptimeBar();
 
 }
 
+// Temporary to preserve the ping button
 function toggleMonitor() {
 
+    // Check if it's already running
     if (monitorTimer) {
+        
+        // clear the timer and stops
         clearInterval(monitorTimer);
         monitorTimer = null;
     } else {
+
+        // start recording if it's off
         recordPing();
         monitorTimer = setInterval(recordPing, Timing_MS);
     }
@@ -72,21 +81,32 @@ function toggleMonitor() {
 }
 
 // Bar Rendering
+// Grab div from html
 const uptimeBar = document.getElementById("uptimeBar");
 const uptimePercent = document.getElementById("uptimePercent");
 
 function renderUptimeBar() {
     
+    // Reset the bar
     uptimeBar.innerHTML = "";
     
+    // Use history for bar creation
     for (const entry of history) {
+        
+        // Create a new segment
         const seg = document.createElement("div");
+        // give segment name based on status
         seg.className = "segment " + (entry.up ? "up" : "down");
+        // Format the timestamp from function
         seg.title = `${entry.time.toLocaleTimeString()} — ${entry.up ? "Up" : "Down"}`;
+        // add segment to bar
         uptimeBar.appendChild(seg);
     }
 
+    // filter entries for status
     const upCount = history.filter(e => e.up).length;
+
+    // percentage display
     uptimePercent.textContent = history.length
         ? `${(upCount / history.length * 100).toFixed(1)}% uptime`
         : "";
