@@ -10,11 +10,11 @@ function ping() {
     const ip = getIP();
     if (ip == null) {
         pingResults.textContent = "Please type a valid IP";
-        pingResults.style.backgroundColor = "grey";
+        pingResults.style.backgroundColor = "rgba(33, 48, 135, 0.4)";
         return;
     }
     pingResults.textContent = "Waiting for response...";
-    pingResults.style.backgroundColor = "grey";
+    pingResults.style.backgroundColor = "rgba(33, 48, 135, 0.4)";
     pingIP(ip);
 }
 
@@ -41,7 +41,7 @@ function setPingResult(status) {
         pingResults.style.backgroundColor = "darkgreen";
     } else {
         pingResults.textContent = "No response";
-        pingResults.style.backgroundColor = "grey";
+        pingResults.style.backgroundColor = "rgba(33, 48, 135, 0.4)";
     }
 }
 
@@ -94,7 +94,7 @@ function validateIP() {
     const ip = getIP();
     if (ip == null) {
         ipValidity.textContent = "Invalid IP format";
-        ipValidity.style.backgroundColor = "grey";
+        ipValidity.style.backgroundColor = "rgba(33, 48, 135, 0.4)";
         return;
     }
     ipValidity.textContent = "Valid IP format";
