@@ -1,0 +1,25 @@
+{
+  "name": "server-uptime-monitor",
+  "version": "1.0.0",
+  "description": "Simplistic web project for getting uptime information about a a piece of hardware.",
+  "main": "server.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "start": "node server.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Craftyman6/Server-Uptime-Monitor.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/Craftyman6/Server-Uptime-Monitor/issues"
+  },
+  "homepage": "https://github.com/Craftyman6/Server-Uptime-Monitor#readme",
+  "dependencies": {
+    "express": "^5.3.0"
+  }
+}
