@@ -9,12 +9,10 @@ Initalizes ping to happen after button is pressed.
 function ping() {
     const ip = getIP();
     if (ip == null) {
-        pingResults.textContent = "Please type a valid IP";
-        pingResults.style.backgroundColor = "grey";
+        changeDisplayDiv(pingResults, "Please type a valid IP", "grey");
         return;
     }
-    pingResults.textContent = "Waiting for response...";
-    pingResults.style.backgroundColor = "grey";
+    changeDisplayDiv(pingResults, "Waiting for response", "grey");
     pingIP(ip);
 }
 
@@ -37,11 +35,9 @@ const pingIP = async (ip) => {
 
 function setPingResult(status) {
     if (status) {
-        pingResults.textContent = "Reply gotten!";
-        pingResults.style.backgroundColor = "darkgreen";
+        changeDisplayDiv(pingResults, "Reply gotten!", "green");
     } else {
-        pingResults.textContent = "No response";
-        pingResults.style.backgroundColor = "grey";
+        changeDisplayDiv(pingResults, "No response", "grey");
     }
 }
 
@@ -93,12 +89,32 @@ on load of page.
 function validateIP() {
     const ip = getIP();
     if (ip == null) {
-        ipValidity.textContent = "Invalid IP format";
-        ipValidity.style.backgroundColor = "grey";
+        changeDisplayDiv(ipValidity, "Invalid IP format", "grey");
         return;
     }
-    ipValidity.textContent = "Valid IP format";
-    ipValidity.style.backgroundColor = "darkgreen";
+    changeDisplayDiv(ipValidity, "Valid IP format", "green");
 }
 ipInput.addEventListener("input", (event) => validateIP(getIP()));
 validateIP(getIP());
+
+/*
+Takes a display div element and updates its text to a given string
+and its colors to a given preset
+*/
+function changeDisplayDiv(div, text, color) {
+    div.textContent = text;
+    switch (color) {
+        case "green":
+            div.style.backgroundColor = "darkgreen";
+            div.style.borderColor = "darkseagreen";
+            div.style.color = "darkseagreen";
+            break;
+        case "grey":
+            // Go to default
+        default:
+            div.style.backgroundColor = "rgba(33, 48, 135, 0.4)";
+            div.style.borderColor = "rgb(175, 181, 235)";
+            div.style.color = "rgb(175, 181, 235)";
+            break;
+    }
+}
