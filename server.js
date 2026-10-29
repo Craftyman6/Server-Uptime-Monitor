@@ -60,10 +60,6 @@ app.post("/api/auth/logout", (req, res) => {
   res.clearCookie("uptime_session", cookieOptions).json({ ok: true });
 });
 
-app.get("/api/ping", (req, res) => {
-  const ip = req.query.ip;
-  if (!net.isIPv4(ip)) return res.status(400).json({ error: "invalid ip" });
-
 // Store history in .json
 const SAVE_FILE = "history.json";
 const MAX_ENTRIES = 50;
