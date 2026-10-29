@@ -6,16 +6,12 @@ let validIP = false;
 /*
 Initalizes ping to happen after button is pressed.
 */
-function ping() {
+async function ping() {
     const ip = getIP();
-    if (ip == null) {
-        pingResults.textContent = "Please type a valid IP";
-        pingResults.style.backgroundcolor = rgba(29, 46, 143, 0.16);
-        return;
-    }
+    if (ip == null) { return; }
     pingResults.textContent = "Waiting for response...";
-    pingResults.style.backgroundcolor = rgba(14, 28, 105, 0.16);
-    pingIP(ip);
+    pingResults.style.backgroundcolor = rgba(29, 46, 143, 0.16);
+    setPingResult(await pingIP(ip));
 }
 
 /*
@@ -24,24 +20,96 @@ ping. As a simple simulation of functionality, it currnetly only waits 4
 seconds and randomly sets result status.
 */
 const testDelay = ms => new Promise(res => setTimeout(res, ms));
+
+
 const pingIP = async (ip) => {
-    console.log("Pinging host:");
-    console.log(ip);
+    try {
+        const r = await fetch(`/api/ping?ip=${ip.join(".")}`);
+        if (!r.ok) return null;
+        return (await r.json()).up;
+    } catch {
+        return null;
+    }
+};
 
-    // TODO: Ping host based on IP.
 
-    // Simple test functionality
-    await testDelay(4000);
-    setPingResult(Math.random() < 0.5);
+const history = [];             // Keeping the logs of pings
+const MAX_Entries = 50          // Bar drops first entry after max
+const Timing_MS = 5000;
+let monitorTimer = null;
+
+// Record the up/down history by date, push to history
+async function recordPing() {
+
+    // Check for provided IP
+    const ip = getIP();
+    if (ip == null) return;
+
+    // wait for ping to finsh
+    const up = await pingIP(ip);
+    setPingResult(up);
+
+    history.push({ time: new Date(), up });
+    if (history.length > MAX_Entries) history.shift();
+    renderUptimeBar();
+
 }
+
+async function monitorLoop() {
+    await recordPing();
+    if (monitorTimer) monitorTimer = setTimeout(monitorLoop, Timing_MS);
+}
+
+function toggleMonitor() {
+    if (monitorTimer) {
+        clearTimeout(monitorTimer);
+        monitorTimer = null;
+    } else {
+        monitorTimer = true;   
+        monitorLoop();
+    }
+}
+
+// Bar Rendering
+// Grab div from html
+const uptimeBar = document.getElementById("uptimeBar");
+const uptimePercent = document.getElementById("uptimePercent");
+
+function renderUptimeBar() {
+    
+    // Reset the bar
+    uptimeBar.innerHTML = "";
+    
+    // Use history for bar creation
+    for (const entry of history) {
+        
+        // Create a new segment
+        const seg = document.createElement("div");
+        // give segment name based on status
+        seg.className = "segment " + (entry.up ? "up" : "down");
+        // Format the timestamp from function
+        seg.title = `${entry.time.toLocaleTimeString()} — ${entry.up ? "Up" : "Down"}`;
+        // add segment to bar
+        uptimeBar.appendChild(seg);
+    }
+
+    // filter entries for status
+    const upCount = history.filter(e => e.up).length;
+
+    // percentage display
+    uptimePercent.textContent = history.length
+        ? `${(upCount / history.length * 100).toFixed(1)}% uptime`
+        : "";
+}
+
 
 function setPingResult(status) {
     if (status) {
         pingResults.textContent = "Reply gotten!";
-        pingResults.style.backgroundcolor = rgba(29, 46, 143, 0.16);
+        pingResults.style.backgroundcolor = rgba(14, 28, 105, 0.16);
     } else {
         pingResults.textContent = "No response";
-        pingResults.style.backgroundcolor = rgba(14, 28, 105, 0.16);
+        pingResults.style.backgroundcolor = rgba(29, 46, 143, 0.16);
     }
 }
 
@@ -60,24 +128,20 @@ address as an array of four integers (cooresponding to each octet).
 function stringToIP(ip) {
     const octetStrings = ip.split(".");
     var octetInts = [0,0,0,0];
-    // return if there are not four sections when devided by periods
+    // return if there are not four sections when divided by periods
     if (octetStrings.length != 4) {
         return null;
     }
 
     for (let i = 0; i < 4; i++) {
         const octetString = octetStrings[i];
-        // return if octet empty or too large
-        if (octetString.length < 1 || octetString.length > 3) {
+        // return if octet isn't 1-3 digits (blocks "", "1a", " 1", "-1", etc.)
+        if (!/^\d{1,3}$/.test(octetString)) {
             return null;
         }
-        const octetInt = parseInt(octetString);
-        // return if octect couldn't be parsed as an int/number
-        if (octetInt == NaN) {
-            return null;
-        }
-        // retunr if octect is outside of an octect's range
-        if (octetInt < 0 || octetInt > 255) {
+        const octetInt = parseInt(octetString, 10);
+        // return if octet is outside of an octet's range
+        if (octetInt > 255) {
             return null;
         }
         octetInts[i] = octetInt;
@@ -100,5 +164,9 @@ function validateIP() {
     ipValidity.textContent = "Valid IP format";
     ipValidity.style.backgroundcolor = rgba(14, 28, 105, 0.16);
 }
-ipInput.addEventListener("input", (event) => validateIP(getIP()));
+ipInput.addEventListener("input", () => {
+    validateIP();
+    history.length = 0;   // clear old host's results
+    renderUptimeBar();
+});
 validateIP(getIP());
