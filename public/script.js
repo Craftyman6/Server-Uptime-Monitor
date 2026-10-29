@@ -34,41 +34,42 @@ const pingIP = async (ip) => {
 
 
 const history = [];             // Keeping the logs of pings
-const MAX_Entries = 50          // Bar drops first entry after max
 const Timing_MS = 5000;
-let monitorTimer = null;
 
-// Record the up/down history by date, push to history
-async function recordPing() {
+let monitoring = false;
 
-    // Check for provided IP
+// Pull this IP's history from the server and redraw the bar
+async function loadHistory() {
     const ip = getIP();
     if (ip == null) return;
-
-    // wait for ping to finsh
-    const up = await pingIP(ip);
-    setPingResult(up);
-
-    history.push({ time: new Date(), up });
-    if (history.length > MAX_Entries) history.shift();
-    renderUptimeBar();
-
+    try { localStorage.setItem("lastIP", ipInput.value); } catch {} // Catch error if no file
+    try {
+        const r = await fetch(`/api/history?ip=${ip.join(".")}`);
+        if (!r.ok) return;
+        const data = await r.json();
+        monitoring = data.monitoring;
+        document.getElementById("monitor-btn").innerHTML = `<b>${monitoring ? "Stop" : "Start"} Monitoring</b>`; // Update Button
+        history.length = 0;
+        for (const e of data.history) {
+            history.push({ time: new Date(e.time), up: e.up });
+        }
+        renderUptimeBar();
+    } catch {}
 }
 
-async function monitorLoop() {
-    await recordPing();
-    if (monitorTimer) monitorTimer = setTimeout(monitorLoop, Timing_MS);
+// Ask the server to start/stop monitoring this IP
+// Check monitoring, True runs app.delete, False runs app.post
+async function toggleMonitor() {
+    const ip = getIP();
+    if (ip == null) return;
+    await fetch(`/api/monitor?ip=${ip.join(".")}`, {
+        method: monitoring ? "DELETE" : "POST",
+    });
+    await loadHistory();
 }
 
-function toggleMonitor() {
-    if (monitorTimer) {
-        clearTimeout(monitorTimer);
-        monitorTimer = null;
-    } else {
-        monitorTimer = true;   
-        monitorLoop();
-    }
-}
+// Refresh the bar from the server every 5s
+setInterval(loadHistory, Timing_MS);
 
 // Bar Rendering
 // Grab div from html
@@ -164,10 +165,13 @@ function validateIP() {
     ipValidity.textContent = "Valid IP format";
     ipValidity.style.backgroundColor = "darkgreen";
 }
+
 ipInput.addEventListener("input", () => {
     validateIP();
-    history.length = 0;   // clear old host's results
+    history.length = 0;   // clear last results
     renderUptimeBar();
+    loadHistory();        
 });
-validateIP(getIP());
-
+try { ipInput.value = localStorage.getItem("lastIP") ?? ""; } catch {}
+validateIP();
+loadHistory();
