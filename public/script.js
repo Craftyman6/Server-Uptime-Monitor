@@ -171,3 +171,65 @@ ipInput.addEventListener("input", () => {
 });
 validateIP(getIP());
 
+let currentUser = null;
+let savedServers = [];
+
+// displays saved servers linked to gmail account
+function showMyServers() {
+    const list = document.getElementById("my-servers");
+    list.replaceChildren();
+    for (const server of savedServers) {
+        const entry = document.createElement("p");
+        entry.textContent = `${server.name} (${server.ip})`;
+        list.appendChild(entry);
+    }
+}
+
+// log in functions for logging in with gmail account
+document.getElementById("save-server-button").onclick = () => {
+    if (!currentUser) return alert("Sign in before saving a server.");
+    const name = document.getElementById("server-name").value.trim();
+    const ip = getIP();
+    if (!name || !ip) return alert("Enter a server name and a valid IP address.");
+    savedServers.push({ name, ip: ip.join(".") });
+    localStorage.setItem(`servers:${currentUser.id}`, JSON.stringify(savedServers));
+    showMyServers();
+};
+
+async function authRequest(path, body) {
+    const response = await fetch(`/api/auth/${path}`, body === undefined ? {} : {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "Google sign-in failed. Refresh and try again.");
+    return data;
+}
+
+async function setupLogin() {
+    try {
+        const box = document.getElementById("sign-in-button");
+        const { clientId, nonce, user } = await authRequest("config");
+        currentUser = user;
+        savedServers = user ? JSON.parse(localStorage.getItem(`servers:${user.id}`) || "[]") : [];
+        showMyServers();
+        if (user) {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.textContent = "Sign out";
+            button.title = `Signed in as ${user.email}`;
+            button.onclick = () => authRequest("logout", {}).then(setupLogin).catch(error => alert(error.message));
+            box.replaceChildren(`${user.email} `, button);
+            return;
+        }
+        if (!clientId || !window.google?.accounts?.id) throw new Error("Google sign-in is unavailable. Refresh and try again.");
+        google.accounts.id.initialize({ client_id: clientId, nonce, callback: response => {
+            authRequest("google", { credential: response.credential }).then(setupLogin).catch(error => alert(error.message));
+        } });
+        box.replaceChildren();
+        google.accounts.id.renderButton(box, { theme: "outline", size: "medium" });
+    } catch (error) {
+        alert(error.message);
+    }
+}
+window.addEventListener("load", setupLogin);
+
