@@ -1,39 +1,104 @@
 :root {
     color: #f3f6f5;
-    background: #1f2933;
+    background: #1f2133;
 }
 
 body {
     margin: 0 auto;
     max-width: 900;
+    width: 70%;
+    min-height: 60%vh;
+    max-height: 100%;
+    margin: 0 auto;
+    padding: 12% 0px;
+    display: flex;
+    align-content: center;
+    box-sizing: border-box;
+    justify-content: center;
 }
 
+
+
 main {
-    border: 1px solid gray;
+    padding: auto;
+    border: 1px solid rgb(44, 55, 127);
+    background-color: rgba(14, 28, 105, 0.16);
     border-radius: 25px;
+    border-width: 5px;
     padding: 3%;
 }
 
 h1 {
-    margin: 0;
+    padding: auto;
+    color: #afb5eb;
+    font-size: 40px;
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    font-weight: 700;
+    margin-top: -20px;
+}
+
+h2 {
+    padding: auto;
+    color: #afb5eb;
+    font-size: 17px;
+    text-decoration-thickness: 2px;
+    font-weight: 700;
+    margin-bottom: 20px;
+}
+
+div {
+    padding: auto;
+    margin: 15px 0;
+}
+
+label {
+    color: #afb5eb;
+    font-weight: 600;
+}
+
+
+button {
+    background-color: #292d54;
+    color: #afb5eb;
+    border: 2px solid #afb5eb;
+    align-items: center;
+    padding: 10px 10px;
+    font-size: 16px;
+    cursor: pointer;
+    margin-top: -10px;
+    margin-bottom: -10px;
+}
+
+button:hover {
+    background-color: #afb5eb;
+    color: #292d54;
+}
+
+input:hover {
+    background-color: #afb5eb;
+    color: #292d54;
+}
+
+section {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px;
+    margin-top: -5%;
+    margin-bottom: 2%;
+    justify-content: center;
 }
 
 #ping-results, #ip-validity{
-    background-color: gray;
-    max-width: 200px;
-    border-radius: 25px;
+    background-color: #2a2e5393;
+    color: #afb5eb;
+    max-width: 20px;
+    border-radius: 2px;
+    box-sizing: border-box;
     text-align: center;
-}
-
-#uptimeBar {
-    display: flex;
-    gap: 2px;
-    height: 30px;
-    margin-top: 10px;
-}
-.segment {
-    flex: 1;
-    border-radius: 3px;
+    flex-basis: 100%;
+    max-width: 200px;
 }
 .segment.up   { background: #2ecc71; }
 .segment.down { background: #e74c3c; }

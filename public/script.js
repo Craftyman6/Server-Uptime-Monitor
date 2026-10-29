@@ -10,7 +10,7 @@ async function ping() {
     const ip = getIP();
     if (ip == null) { return; }
     pingResults.textContent = "Waiting for response...";
-    pingResults.style.backgroundColor = "grey";
+    pingResults.style.backgroundcolor = 'rgba(29, 46, 143, 0.16)';
     setPingResult(await pingIP(ip));
 }
 
@@ -107,10 +107,10 @@ function renderUptimeBar() {
 function setPingResult(status) {
     if (status) {
         pingResults.textContent = "Reply gotten!";
-        pingResults.style.backgroundColor = "darkgreen";
+        pingResults.style.backgroundcolor = 'rgba(14, 28, 105, 0.16)';
     } else {
         pingResults.textContent = "No response";
-        pingResults.style.backgroundColor = "grey";
+        pingResults.style.backgroundcolor = 'rgba(29, 46, 143, 0.16)';
     }
 }
 
@@ -159,11 +159,11 @@ function validateIP() {
     const ip = getIP();
     if (ip == null) {
         ipValidity.textContent = "Invalid IP format";
-        ipValidity.style.backgroundColor = "grey";
+        ipValidity.style.backgroundcolor = 'rgba(29, 46, 143, 0.16)';
         return;
     }
     ipValidity.textContent = "Valid IP format";
-    ipValidity.style.backgroundColor = "darkgreen";
+    ipValidity.style.backgroundcolor = 'rgba(14, 28, 105, 0.16)';
 }
 
 ipInput.addEventListener("input", () => {
