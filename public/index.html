@@ -1,3 +1,5 @@
+<!DOCTYPE html>
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -18,15 +20,13 @@
             <div id="ip-validity">Invalid IP</div>
         </header>
         <section>
-            <h2>
-                Ping
-            </h2>
+            <h2>Ping</h2>
             <button type="button" onclick="ping()"><b>Ping</b></button>
             <div id="ping-results">Ready for ping</div>
         </section>
         <section>
             <h2>Uptime</h2>
-             <button type="button" onclick="toggleMonitor()"><b>Start / Stop Monitoring</b></button>
+            <button id="monitor-btn" type="button" onclick="toggleMonitor()"><b>Start Monitoring</b></button>
             <div id="uptimeBar"></div>
             <div id="uptimePercent"></div>
         </section>
@@ -36,3 +36,4 @@
         </section>
     </main>
 </body>
+</html>
