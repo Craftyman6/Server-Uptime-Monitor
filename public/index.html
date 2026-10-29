@@ -5,14 +5,18 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Server Uptime Monitor</title>
   <link rel="stylesheet" href="style.css">
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
   <script src="script.js" defer></script>
 </head>
 <body>
     <main>
         <header>
+            <div id="sign-in-button"><button type="button">Sign in with Google</button></div>
             <h1>Server Uptime Monitor</h1>
             <label for="ip-input">IP:</label>
-            <input id="ip-input" type="text" placeholder="192.168.10.1">
+            <input id="ip-input" type="text"  placeholder="192.168.10.1">
+            <input id="server-name" type="text" placeholder="Server name" aria-label="Server name">
+            <button type="button" id="save-server-button"><b>Save</b></button>
             <div id="ip-validity">Invalid IP</div>
         </header>
         <section>
@@ -25,6 +29,10 @@
             <button id="monitor-btn" type="button" onclick="toggleMonitor()"><b>Start Monitoring</b></button>
             <div id="uptimeBar"></div>
             <div id="uptimePercent"></div>
+        </section>
+        <section>
+            <h2>My Servers</h2>
+            <div id="my-servers"></div>
         </section>
     </main>
 </body>

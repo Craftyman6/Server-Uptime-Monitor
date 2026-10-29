@@ -37,3 +37,7 @@ h1 {
 }
 .segment.up   { background: #2ecc71; }
 .segment.down { background: #e74c3c; }
+
+#sign-in-button {
+    float: right;
+}
