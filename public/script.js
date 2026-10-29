@@ -34,41 +34,42 @@ const pingIP = async (ip) => {
 
 
 const history = [];             // Keeping the logs of pings
-const MAX_Entries = 50          // Bar drops first entry after max
 const Timing_MS = 5000;
-let monitorTimer = null;
 
-// Record the up/down history by date, push to history
-async function recordPing() {
+let monitoring = false;
 
-    // Check for provided IP
+// Pull this IP's history from the server and redraw the bar
+async function loadHistory() {
     const ip = getIP();
     if (ip == null) return;
-
-    // wait for ping to finsh
-    const up = await pingIP(ip);
-    setPingResult(up);
-
-    history.push({ time: new Date(), up });
-    if (history.length > MAX_Entries) history.shift();
-    renderUptimeBar();
-
+    try { localStorage.setItem("lastIP", ipInput.value); } catch {} // Catch error if no file
+    try {
+        const r = await fetch(`/api/history?ip=${ip.join(".")}`);
+        if (!r.ok) return;
+        const data = await r.json();
+        monitoring = data.monitoring;
+        document.getElementById("monitor-btn").innerHTML = `<b>${monitoring ? "Stop" : "Start"} Monitoring</b>`; // Update Button
+        history.length = 0;
+        for (const e of data.history) {
+            history.push({ time: new Date(e.time), up: e.up });
+        }
+        renderUptimeBar();
+    } catch {}
 }
 
-async function monitorLoop() {
-    await recordPing();
-    if (monitorTimer) monitorTimer = setTimeout(monitorLoop, Timing_MS);
+// Ask the server to start/stop monitoring this IP
+// Check monitoring, True runs app.delete, False runs app.post
+async function toggleMonitor() {
+    const ip = getIP();
+    if (ip == null) return;
+    await fetch(`/api/monitor?ip=${ip.join(".")}`, {
+        method: monitoring ? "DELETE" : "POST",
+    });
+    await loadHistory();
 }
 
-function toggleMonitor() {
-    if (monitorTimer) {
-        clearTimeout(monitorTimer);
-        monitorTimer = null;
-    } else {
-        monitorTimer = true;   
-        monitorLoop();
-    }
-}
+// Refresh the bar from the server every 5s
+setInterval(loadHistory, Timing_MS);
 
 // Bar Rendering
 // Grab div from html
@@ -164,9 +165,76 @@ function validateIP() {
     ipValidity.textContent = "Valid IP format";
     ipValidity.style.backgroundcolor = 'rgba(14, 28, 105, 0.16)';
 }
+
 ipInput.addEventListener("input", () => {
     validateIP();
-    history.length = 0;   // clear old host's results
+    history.length = 0;   // clear last results
     renderUptimeBar();
+    loadHistory();        
 });
-validateIP(getIP());
+
+let currentUser = null;
+let savedServers = [];
+
+// displays saved servers linked to gmail account
+function showMyServers() {
+    const list = document.getElementById("my-servers");
+    list.replaceChildren();
+    for (const server of savedServers) {
+        const entry = document.createElement("p");
+        entry.textContent = `${server.name} (${server.ip})`;
+        list.appendChild(entry);
+    }
+}
+
+// log in functions for logging in with gmail account
+document.getElementById("save-server-button").onclick = () => {
+    if (!currentUser) return alert("Sign in before saving a server.");
+    const name = document.getElementById("server-name").value.trim();
+    const ip = getIP();
+    if (!name || !ip) return alert("Enter a server name and a valid IP address.");
+    savedServers.push({ name, ip: ip.join(".") });
+    localStorage.setItem(`servers:${currentUser.id}`, JSON.stringify(savedServers));
+    showMyServers();
+};
+
+async function authRequest(path, body) {
+    const response = await fetch(`/api/auth/${path}`, body === undefined ? {} : {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "Google sign-in failed. Refresh and try again.");
+    return data;
+}
+
+async function setupLogin() {
+    try {
+        const box = document.getElementById("sign-in-button");
+        const { clientId, nonce, user } = await authRequest("config");
+        currentUser = user;
+        savedServers = user ? JSON.parse(localStorage.getItem(`servers:${user.id}`) || "[]") : [];
+        showMyServers();
+        if (user) {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.textContent = "Sign out";
+            button.title = `Signed in as ${user.email}`;
+            button.onclick = () => authRequest("logout", {}).then(setupLogin).catch(error => alert(error.message));
+            box.replaceChildren(`${user.email} `, button);
+            return;
+        }
+        if (!clientId || !window.google?.accounts?.id) throw new Error("Google sign-in is unavailable. Refresh and try again.");
+        google.accounts.id.initialize({ client_id: clientId, nonce, callback: response => {
+            authRequest("google", { credential: response.credential }).then(setupLogin).catch(error => alert(error.message));
+        } });
+        box.replaceChildren();
+        google.accounts.id.renderButton(box, { theme: "outline", size: "medium" });
+    } catch (error) {
+        alert(error.message);
+    }
+}
+window.addEventListener("load", setupLogin);
+
+try { ipInput.value = localStorage.getItem("lastIP") ?? ""; } catch {}
+validateIP();
+loadHistory();

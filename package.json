@@ -20,6 +20,7 @@
   },
   "homepage": "https://github.com/Craftyman6/Server-Uptime-Monitor#readme",
   "dependencies": {
-    "express": "^5.3.0"
+    "express": "^5.3.0",
+    "jose": "^6.2.13"
   }
 }

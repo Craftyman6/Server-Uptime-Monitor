@@ -100,3 +100,9 @@ section {
     flex-basis: 100%;
     max-width: 200px;
 }
+.segment.up   { background: #2ecc71; }
+.segment.down { background: #e74c3c; }
+
+#sign-in-button {
+    float: right;
+}
