@@ -21,7 +21,7 @@ seconds and randomly sets result status.
 */
 const testDelay = ms => new Promise(res => setTimeout(res, ms));
 
-
+// Returns the ping results of a specific ip. True if successful, false if no response, null if an error occured
 const pingIP = async (ip) => {
     try {
         const r = await fetch(`/api/ping?ip=${ip.join(".")}`);
@@ -34,18 +34,7 @@ const pingIP = async (ip) => {
 
 const Timing_MS = 5000;
 
-let monitoring = false;
-
-// Ask the server to start/stop monitoring this IP
-// Check monitoring, True runs app.delete, False runs app.post
-async function toggleMonitor() {
-    const ip = getIP();
-    if (ip == null) return;
-    await fetch(`/api/monitor?ip=${ip.join(".")}`, {
-        method: monitoring ? "DELETE" : "POST",
-    });
-}
-
+// Adds the current IP to the list of monitored IPs, creating a monitor element for it on the page
 async function addMonitor() {
     const ip = getIP();
     if (ip == null) {console.log("invalid ip"); return;}
@@ -59,6 +48,7 @@ async function addMonitor() {
     loadMonitors();
 }
 
+// Removes the current IP from the list of monitored IPs, removing its respective element on the page
 async function removeMonitor(ip) {
     await fetch(`/api/monitor?ip=${ip}`, {
         method: "DELETE"
@@ -66,6 +56,7 @@ async function removeMonitor(ip) {
     loadMonitors();
 }
 
+// Grabs the current monitor list and history from the server and sets that data to monitor elements
 async function loadMonitors() {
     const r = await fetch(`/api/monitor`);
     if (!r.ok) return;
