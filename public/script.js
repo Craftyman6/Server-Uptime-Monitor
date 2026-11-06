@@ -70,8 +70,7 @@ async function loadMonitors() {
     const r = await fetch(`/api/monitor`);
     if (!r.ok) return;
     const targets = await r.json();
-    const monitors = document.getElementById("monitors");
-    monitors.innerHTML = '';
+    let newMonitors = [];
     for (const target of targets) {
         monitor = document.createElement('div');
         monitor.className = "monitor";
@@ -108,6 +107,11 @@ async function loadMonitors() {
             console.error(error);
         }
 
+        newMonitors.push(monitor);
+    }
+    const monitors = document.getElementById("monitors");
+    monitors.innerHTML = '';
+    for (const monitor of newMonitors) {
         monitors.appendChild(monitor);
     }
 }
