@@ -21,7 +21,7 @@ seconds and randomly sets result status.
 */
 const testDelay = ms => new Promise(res => setTimeout(res, ms));
 
-
+// Returns the ping results of a specific ip. True if successful, false if no response, null if an error occured
 const pingIP = async (ip) => {
     try {
         const r = await fetch(`/api/ping?ip=${ip.join(".")}`);
@@ -32,77 +32,83 @@ const pingIP = async (ip) => {
     }
 };
 
-
-const history = [];             // Keeping the logs of pings
 const Timing_MS = 5000;
 
-let monitoring = false;
-
-// Pull this IP's history from the server and redraw the bar
-async function loadHistory() {
+// Adds the current IP to the list of monitored IPs, creating a monitor element for it on the page
+async function addMonitor() {
     const ip = getIP();
-    if (ip == null) return;
-    try { localStorage.setItem("lastIP", ipInput.value); } catch {} // Catch error if no file
-    try {
-        const r = await fetch(`/api/history?ip=${ip.join(".")}`);
-        if (!r.ok) return;
-        const data = await r.json();
-        monitoring = data.monitoring;
-        document.getElementById("monitor-btn").innerHTML = `<b>${monitoring ? "Stop" : "Start"} Monitoring</b>`; // Update Button
-        history.length = 0;
-        for (const e of data.history) {
-            history.push({ time: new Date(e.time), up: e.up });
-        }
-        renderUptimeBar();
-    } catch {}
+    if (ip == null) {console.log("invalid ip"); return;}
+    const r = await fetch(`/api/monitor`);
+    if (!r.ok) {console.log("fetch didn't work"); return;}
+    const targets = await r.json();
+    if (targets.includes(ip.join("."))) {console.log("ip already here"); return; }
+    await fetch(`/api/monitor?ip=${ip.join(".")}`, {
+        method: "POST",
+    });
+    loadMonitors();
 }
 
-// Ask the server to start/stop monitoring this IP
-// Check monitoring, True runs app.delete, False runs app.post
-async function toggleMonitor() {
-    const ip = getIP();
-    if (ip == null) return;
-    await fetch(`/api/monitor?ip=${ip.join(".")}`, {
-        method: monitoring ? "DELETE" : "POST",
+// Removes the current IP from the list of monitored IPs, removing its respective element on the page
+async function removeMonitor(ip) {
+    await fetch(`/api/monitor?ip=${ip}`, {
+        method: "DELETE"
     });
-    await loadHistory();
+    loadMonitors();
+}
+
+// Grabs the current monitor list and history from the server and sets that data to monitor elements
+async function loadMonitors() {
+    const r = await fetch(`/api/monitor`);
+    if (!r.ok) return;
+    const targets = await r.json();
+    let newMonitors = [];
+    for (const target of targets) {
+        monitor = document.createElement('div');
+        monitor.className = "monitor";
+
+        label = document.createElement('h3');
+        label.textContent = target;
+        monitor.appendChild(label);
+
+        removeButton = document.createElement("button");
+        removeButton.className = "remove-monitor-btn";
+        removeButton.textContent = "Remove";
+        removeButton.onclick = () => removeMonitor(target);
+        monitor.appendChild(removeButton);
+
+        try{
+            const uptimeBar = document.createElement("div");
+            uptimeBar.id = "uptimeBar";
+            const r = await fetch(`/api/history?ip=${target}`);
+            if (!r.ok) {console.log("fetch history fail"); throw new Error("Failed to fetch history");}
+            const data = await r.json();
+            history.length = 0;
+            for (const entry of data.history) {
+                // Create a new segment
+                const seg = document.createElement("div");
+                // give segment name based on status
+                seg.className = "segment " + (entry.up ? "up" : "down");
+                // Format the timestamp from function
+                seg.title = `${new Date(entry.time).toLocaleTimeString()} — ${entry.up ? "Up" : "Down"}`;
+                // add segment to bar
+                uptimeBar.appendChild(seg);
+            }
+            monitor.appendChild(uptimeBar);
+        } catch (error) {
+            console.error(error);
+        }
+
+        newMonitors.push(monitor);
+    }
+    const monitors = document.getElementById("monitors");
+    monitors.innerHTML = '';
+    for (const monitor of newMonitors) {
+        monitors.appendChild(monitor);
+    }
 }
 
 // Refresh the bar from the server every 5s
-setInterval(loadHistory, Timing_MS);
-
-// Bar Rendering
-// Grab div from html
-const uptimeBar = document.getElementById("uptimeBar");
-const uptimePercent = document.getElementById("uptimePercent");
-
-function renderUptimeBar() {
-    
-    // Reset the bar
-    uptimeBar.innerHTML = "";
-    
-    // Use history for bar creation
-    for (const entry of history) {
-        
-        // Create a new segment
-        const seg = document.createElement("div");
-        // give segment name based on status
-        seg.className = "segment " + (entry.up ? "up" : "down");
-        // Format the timestamp from function
-        seg.title = `${entry.time.toLocaleTimeString()} — ${entry.up ? "Up" : "Down"}`;
-        // add segment to bar
-        uptimeBar.appendChild(seg);
-    }
-
-    // filter entries for status
-    const upCount = history.filter(e => e.up).length;
-
-    // percentage display
-    uptimePercent.textContent = history.length
-        ? `${(upCount / history.length * 100).toFixed(1)}% uptime`
-        : "";
-}
-
+setInterval(loadMonitors, Timing_MS);
 
 function setPingResult(status) {
     if (status) {
@@ -167,10 +173,7 @@ function validateIP() {
 }
 
 ipInput.addEventListener("input", () => {
-    validateIP();
-    history.length = 0;   // clear last results
-    renderUptimeBar();
-    loadHistory();        
+    validateIP();    
 });
 
 let currentUser = null;
@@ -237,4 +240,4 @@ window.addEventListener("load", setupLogin);
 
 try { ipInput.value = localStorage.getItem("lastIP") ?? ""; } catch {}
 validateIP();
-loadHistory();
+loadMonitors();

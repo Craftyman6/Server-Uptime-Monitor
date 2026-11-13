@@ -5,7 +5,6 @@ const express = require("express");
 const { execFile } = require("child_process");
 const net = require("net");
 const { randomBytes } = require("crypto");
-const { createRemoteJWKSet, jwtVerify } = require("jose");
 
 // use Node's file system module for .json support
 const fs = require("fs");
@@ -13,7 +12,10 @@ const fs = require("fs");
 // Create the server app
 const app = express();
 const clientId = process.env.GOOGLE_CLIENT_ID || "";
-const googleKeys = createRemoteJWKSet(new URL("https://www.googleapis.com/oauth2/v3/certs"));
+const jose = import("jose");
+const googleKeys = jose.then(({ createRemoteJWKSet }) =>
+  createRemoteJWKSet(new URL("https://www.googleapis.com/oauth2/v3/certs"))
+);
 const sessions = new Map();
 const cookieOptions = { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production" };
 const cookie = (req, name) => (req.headers.cookie || "").split(/;\s*/).find(value => value.startsWith(`${name}=`))?.slice(name.length + 1);
@@ -38,7 +40,8 @@ app.use("/api/auth", (req, res, next) => {
 app.post("/api/auth/google", async (req, res) => {
   if (!clientId) return res.status(503).json({ error: "Google sign-in is not configured." });
   try {
-    const { payload } = await jwtVerify(req.body?.credential, googleKeys, {
+    const [{ jwtVerify }, keys] = await Promise.all([jose, googleKeys]);
+    const { payload } = await jwtVerify(req.body?.credential, keys, {
       audience: clientId, issuer: ["accounts.google.com", "https://accounts.google.com"],
       algorithms: ["RS256"], requiredClaims: ["exp", "sub", "email", "nonce"],
     });
@@ -109,6 +112,9 @@ const validIp = (req, res, next) =>
 
 // Single Ping
 app.get("/api/ping", validIp, async (req, res) => res.json(await pingHost(req.query.ip)));
+
+// Get list of currently monitored IPs
+app.get("/api/monitor", (req, res) => res.json(store.targets));
 
 // Start monitoring, add IP to target list, save to json
 app.post("/api/monitor", validIp, (req, res) => {
