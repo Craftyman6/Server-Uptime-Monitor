@@ -10,7 +10,7 @@ async function ping() {
     const ip = getIP();
     if (ip == null) { return; }
     pingResults.textContent = "Waiting for response...";
-    pingResults.style.backgroundColor = "grey";
+    pingResults.style.backgroundcolor = 'rgba(29, 46, 143, 0.16)';
     setPingResult(await pingIP(ip));
 }
 
@@ -21,7 +21,7 @@ seconds and randomly sets result status.
 */
 const testDelay = ms => new Promise(res => setTimeout(res, ms));
 
-
+// Returns the ping results of a specific ip. True if successful, false if no response, null if an error occured
 const pingIP = async (ip) => {
     try {
         const r = await fetch(`/api/ping?ip=${ip.join(".")}`);
@@ -32,84 +32,91 @@ const pingIP = async (ip) => {
     }
 };
 
-
-const history = [];             // Keeping the logs of pings
-const MAX_Entries = 50          // Bar drops first entry after max
 const Timing_MS = 5000;
-let monitorTimer = null;
 
-// Record the up/down history by date, push to history
-async function recordPing() {
-
-    // Check for provided IP
+// Adds the current IP to the list of monitored IPs, creating a monitor element for it on the page
+async function addMonitor() {
     const ip = getIP();
-    if (ip == null) return;
-
-    // wait for ping to finsh
-    const up = await pingIP(ip);
-    setPingResult(up);
-
-    history.push({ time: new Date(), up });
-    if (history.length > MAX_Entries) history.shift();
-    renderUptimeBar();
-
+    if (ip == null) {console.log("invalid ip"); return;}
+    const r = await fetch(`/api/monitor`);
+    if (!r.ok) {console.log("fetch didn't work"); return;}
+    const targets = await r.json();
+    if (targets.includes(ip.join("."))) {console.log("ip already here"); return; }
+    await fetch(`/api/monitor?ip=${ip.join(".")}`, {
+        method: "POST",
+    });
+    loadMonitors();
 }
 
-async function monitorLoop() {
-    await recordPing();
-    if (monitorTimer) monitorTimer = setTimeout(monitorLoop, Timing_MS);
+// Removes the current IP from the list of monitored IPs, removing its respective element on the page
+async function removeMonitor(ip) {
+    await fetch(`/api/monitor?ip=${ip}`, {
+        method: "DELETE"
+    });
+    loadMonitors();
 }
 
-function toggleMonitor() {
-    if (monitorTimer) {
-        clearTimeout(monitorTimer);
-        monitorTimer = null;
-    } else {
-        monitorTimer = true;   
-        monitorLoop();
+// Grabs the current monitor list and history from the server and sets that data to monitor elements
+async function loadMonitors() {
+    const r = await fetch(`/api/monitor`);
+    if (!r.ok) return;
+    const targets = await r.json();
+    let newMonitors = [];
+    for (const target of targets) {
+        monitor = document.createElement('div');
+        monitor.className = "monitor";
+
+        label = document.createElement('h3');
+        label.textContent = target;
+        monitor.appendChild(label);
+
+        removeButton = document.createElement("button");
+        removeButton.className = "remove-monitor-btn";
+        removeButton.textContent = "Remove";
+        removeButton.onclick = () => removeMonitor(target);
+        monitor.appendChild(removeButton);
+
+        try{
+            const uptimeBar = document.createElement("div");
+            uptimeBar.id = "uptimeBar";
+            const r = await fetch(`/api/history?ip=${target}`);
+            if (!r.ok) {console.log("fetch history fail"); throw new Error("Failed to fetch history");}
+            const data = await r.json();
+            history.length = 0;
+            for (const entry of data.history) {
+                // Create a new segment
+                const seg = document.createElement("div");
+                // give segment name based on status
+                seg.className = "segment " + (entry.up ? "up" : "down");
+                // Format the timestamp from function
+                seg.title = `${new Date(entry.time).toLocaleTimeString()} — ${entry.up ? "Up" : "Down"}`;
+                // add segment to bar
+                uptimeBar.appendChild(seg);
+            }
+            monitor.appendChild(uptimeBar);
+        } catch (error) {
+            console.error(error);
+        }
+
+        newMonitors.push(monitor);
+    }
+    const monitors = document.getElementById("monitors");
+    monitors.innerHTML = '';
+    for (const monitor of newMonitors) {
+        monitors.appendChild(monitor);
     }
 }
 
-// Bar Rendering
-// Grab div from html
-const uptimeBar = document.getElementById("uptimeBar");
-const uptimePercent = document.getElementById("uptimePercent");
-
-function renderUptimeBar() {
-    
-    // Reset the bar
-    uptimeBar.innerHTML = "";
-    
-    // Use history for bar creation
-    for (const entry of history) {
-        
-        // Create a new segment
-        const seg = document.createElement("div");
-        // give segment name based on status
-        seg.className = "segment " + (entry.up ? "up" : "down");
-        // Format the timestamp from function
-        seg.title = `${entry.time.toLocaleTimeString()} — ${entry.up ? "Up" : "Down"}`;
-        // add segment to bar
-        uptimeBar.appendChild(seg);
-    }
-
-    // filter entries for status
-    const upCount = history.filter(e => e.up).length;
-
-    // percentage display
-    uptimePercent.textContent = history.length
-        ? `${(upCount / history.length * 100).toFixed(1)}% uptime`
-        : "";
-}
-
+// Refresh the bar from the server every 5s
+setInterval(loadMonitors, Timing_MS);
 
 function setPingResult(status) {
     if (status) {
         pingResults.textContent = "Reply gotten!";
-        pingResults.style.backgroundcolor = rgba(29, 46, 143, 0.16);
+        pingResults.style.backgroundcolor = 'rgba(14, 28, 105, 0.16)';
     } else {
         pingResults.textContent = "No response";
-        pingResults.style.backgroundcolor = rgba(14, 28, 105, 0.16);
+        pingResults.style.backgroundcolor = 'rgba(29, 46, 143, 0.16)';
     }
 }
 
@@ -158,16 +165,79 @@ function validateIP() {
     const ip = getIP();
     if (ip == null) {
         ipValidity.textContent = "Invalid IP format";
-        ipValidity.style.backgroundcolor = rgba(29, 46, 143, 0.16);
+        ipValidity.style.backgroundcolor = 'rgba(29, 46, 143, 0.16)';
         return;
     }
     ipValidity.textContent = "Valid IP format";
-    ipValidity.style.backgroundcolor = rgba(14, 28, 105, 0.16);
+    ipValidity.style.backgroundcolor = 'rgba(14, 28, 105, 0.16)';
 }
-ipInput.addEventListener("input", () => {
-    validateIP();
-    history.length = 0;   // clear old host's results
-    renderUptimeBar();
-});
-validateIP(getIP());
 
+ipInput.addEventListener("input", () => {
+    validateIP();    
+});
+
+let currentUser = null;
+let savedServers = [];
+
+// displays saved servers linked to gmail account
+function showMyServers() {
+    const list = document.getElementById("my-servers");
+    list.replaceChildren();
+    for (const server of savedServers) {
+        const entry = document.createElement("p");
+        entry.textContent = `${server.name} (${server.ip})`;
+        list.appendChild(entry);
+    }
+}
+
+// log in functions for logging in with gmail account
+document.getElementById("save-server-button").onclick = () => {
+    if (!currentUser) return alert("Sign in before saving a server.");
+    const name = document.getElementById("server-name").value.trim();
+    const ip = getIP();
+    if (!name || !ip) return alert("Enter a server name and a valid IP address.");
+    savedServers.push({ name, ip: ip.join(".") });
+    localStorage.setItem(`servers:${currentUser.id}`, JSON.stringify(savedServers));
+    showMyServers();
+};
+
+async function authRequest(path, body) {
+    const response = await fetch(`/api/auth/${path}`, body === undefined ? {} : {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "Google sign-in failed. Refresh and try again.");
+    return data;
+}
+
+async function setupLogin() {
+    try {
+        const box = document.getElementById("sign-in-button");
+        const { clientId, nonce, user } = await authRequest("config");
+        currentUser = user;
+        savedServers = user ? JSON.parse(localStorage.getItem(`servers:${user.id}`) || "[]") : [];
+        showMyServers();
+        if (user) {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.textContent = "Sign out";
+            button.title = `Signed in as ${user.email}`;
+            button.onclick = () => authRequest("logout", {}).then(setupLogin).catch(error => alert(error.message));
+            box.replaceChildren(`${user.email} `, button);
+            return;
+        }
+        if (!clientId || !window.google?.accounts?.id) throw new Error("Google sign-in is unavailable. Refresh and try again.");
+        google.accounts.id.initialize({ client_id: clientId, nonce, callback: response => {
+            authRequest("google", { credential: response.credential }).then(setupLogin).catch(error => alert(error.message));
+        } });
+        box.replaceChildren();
+        google.accounts.id.renderButton(box, { theme: "outline", size: "medium" });
+    } catch (error) {
+        alert(error.message);
+    }
+}
+window.addEventListener("load", setupLogin);
+
+try { ipInput.value = localStorage.getItem("lastIP") ?? ""; } catch {}
+validateIP();
+loadMonitors();
