@@ -7,8 +7,11 @@ let validIP = false;
 Initalizes ping to happen after button is pressed.
 */
 async function ping() {
-    const ip = getIP();
-    if (ip == null) { return; }
+    const ip = await getIP();
+    if (ip == null) {
+        pingResults.textContent = "Could not ping this address.";
+        return;
+    }
     pingResults.textContent = "Waiting for response...";
     pingResults.style.backgroundcolor = 'rgba(29, 46, 143, 0.16)';
     setPingResult(await pingIP(ip));
@@ -36,7 +39,7 @@ const Timing_MS = 5000;
 
 // Adds the current IP to the list of monitored IPs, creating a monitor element for it on the page
 async function addMonitor() {
-    const ip = getIP();
+    const ip = await getIP();
     if (ip == null) {console.log("invalid ip"); return;}
     const r = await fetch(`/api/monitor`);
     if (!r.ok) {console.log("fetch didn't work"); return;}
@@ -120,12 +123,26 @@ function setPingResult(status) {
     }
 }
 
-/*
-Returns the currently typed in IP on the page. If the string does not match the format
-of an IP address (0-255.0-255.0-255.0-255), returns null. If it does, it returns the IP
-address as an array of four integers (cooresponding to each octet).
-*/
-function getIP() {return stringToIP(ipInput.value)}
+// Resolve the input to the IPv4 array used by pinging and monitoring.
+
+async function getIP() {
+    const input = ipInput.value.trim();
+    const ip = stringToIP(input);
+    if (ip) return ip;
+
+    try {
+        ipValidity.textContent = "Resolving URL...";
+        const response = await fetch("/api/resolve?url=" + encodeURIComponent(input));
+        const data = await response.json();
+        if (ipInput.value.trim() !== input) return null;
+        if (!response.ok) throw new Error(data.error || "Could not resolve URL.");
+        ipValidity.textContent = "Resolved IP: " + data.ip;
+        return stringToIP(data.ip);
+    } catch (error) {
+        if (ipInput.value.trim() === input) ipValidity.textContent = error.message;
+        return null;
+    }
+}
 
 /*
 Takes a string to parse it an an IP address. If the string does not match the format
@@ -162,9 +179,9 @@ ip validity display and the validIP variable. Function is also called
 on load of page.
 */
 function validateIP() {
-    const ip = getIP();
+    const ip = stringToIP(ipInput.value.trim());
     if (ip == null) {
-        ipValidity.textContent = "Invalid IP format";
+        ipValidity.textContent = "Enter a URL or IP address, then click Ping.";
         ipValidity.style.backgroundcolor = 'rgba(29, 46, 143, 0.16)';
         return;
     }
@@ -191,11 +208,13 @@ function showMyServers() {
 }
 
 // log in functions for logging in with gmail account
-document.getElementById("save-server-button").onclick = () => {
+document.getElementById("save-server-button").onclick = async () => {
     if (!currentUser) return alert("Sign in before saving a server.");
+    const userId = currentUser.id;
     const name = document.getElementById("server-name").value.trim();
-    const ip = getIP();
-    if (!name || !ip) return alert("Enter a server name and a valid IP address.");
+    const ip = await getIP();
+    if (currentUser?.id !== userId) return;
+    if (!name || !ip) return alert("Enter a server name and a valid URL or IP address.");
     savedServers.push({ name, ip: ip.join(".") });
     localStorage.setItem(`servers:${currentUser.id}`, JSON.stringify(savedServers));
     showMyServers();

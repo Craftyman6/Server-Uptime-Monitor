@@ -22,6 +22,7 @@ for (const [name, keys] of Object.entries({
 const express = require("express");
 const { execFile } = require("child_process");
 const net = require("net");
+const { lookup } = require("node:dns/promises");
 const { randomBytes } = require("crypto");
 
 // use Node's file system module for .json support
@@ -127,6 +128,31 @@ const validIp = (req, res, next) =>
   net.isIPv4(req.query.ip) ? next() : res.status(400).json({ error: "invalid ip" });
 
 // EXPRESS METHODS
+
+// Resolve a URL or domain name to an IPv4 address.
+app.get("/api/resolve", async (req, res) => {
+  const input = req.query.url;
+  if (typeof input !== "string" || !input.trim()) {
+    return res.status(400).json({ error: "Enter a URL or domain name." });
+  }
+
+  let hostname;
+  try {
+    const value = input.trim();
+    const url = new URL(value.includes("://") ? value : "http://" + value);
+    if (!["http:", "https:"].includes(url.protocol)) throw new Error("Unsupported protocol");
+    hostname = url.hostname;
+  } catch {
+    return res.status(400).json({ error: "Enter a valid HTTP or HTTPS URL or domain name." });
+  }
+
+  try {
+    const { address } = await lookup(hostname, { family: 4 });
+    res.json({ ip: address });
+  } catch {
+    res.status(502).json({ error: "Could not resolve this domain to an IPv4 address." });
+  }
+});
 
 // Single Ping
 app.get("/api/ping", validIp, async (req, res) => res.json(await pingHost(req.query.ip)));
