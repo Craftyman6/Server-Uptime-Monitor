@@ -13,14 +13,14 @@
         <header>
             <div id="sign-in-button"><button type="button">Sign in with Google</button></div>
             <h1>Server Uptime Monitor</h1>
-            <h2>Please put in the IP.</h2>
+            <h2>Please put in the URL.</h2>
         </header>
         <section>
-            <label for="ip-input">IP:</label>
-            <input id="ip-input" type="text"  placeholder="192.168.10.1">
+            <label for="ip-input">URL:</label>
+            <input id="ip-input" type="text"  placeholder="https://example.com">
             <input id="server-name" type="text" placeholder="Server name" aria-label="Server name">
             <button type="button" id="save-server-button"><b>Save</b></button>
-            <div id="ip-validity">Invalid IP</div>
+            <div id="ip-validity">Enter a URL or IP address, then click Ping.</div>
         </section>
         <section>   
             <button type="button" onclick="ping()"><b>Ping</b></button>
@@ -33,6 +33,10 @@
             <button id="add-monitor-btn" type="button" onclick="addMonitor()"><b>Add Monitor</b></button>
             <div id="monitors"></div>
         <div id="uptimePercent"></div>
+        </section>
+        <section>
+            <h2>Homelab</h2>
+            <div id="homelab-stats">Loading stats...</div>
         </section>
         <section>
             <h2>My Servers</h2>

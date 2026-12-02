@@ -7,8 +7,11 @@ let validIP = false;
 Initalizes ping to happen after button is pressed.
 */
 async function ping() {
-    const ip = getIP();
-    if (ip == null) { return; }
+    const ip = await getIP();
+    if (ip == null) {
+        pingResults.textContent = "Could not ping this address.";
+        return;
+    }
     pingResults.textContent = "Waiting for response...";
     pingResults.style.backgroundcolor = 'rgba(29, 46, 143, 0.16)';
     setPingResult(await pingIP(ip));
@@ -36,7 +39,7 @@ const Timing_MS = 5000;
 
 // Adds the current IP to the list of monitored IPs, creating a monitor element for it on the page
 async function addMonitor() {
-    const ip = getIP();
+    const ip = await getIP();
     if (ip == null) {console.log("invalid ip"); return;}
     const r = await fetch(`/api/monitor`);
     if (!r.ok) {console.log("fetch didn't work"); return;}
@@ -120,12 +123,26 @@ function setPingResult(status) {
     }
 }
 
-/*
-Returns the currently typed in IP on the page. If the string does not match the format
-of an IP address (0-255.0-255.0-255.0-255), returns null. If it does, it returns the IP
-address as an array of four integers (cooresponding to each octet).
-*/
-function getIP() {return stringToIP(ipInput.value)}
+// Resolve the input to the IPv4 array used by pinging and monitoring.
+
+async function getIP() {
+    const input = ipInput.value.trim();
+    const ip = stringToIP(input);
+    if (ip) return ip;
+
+    try {
+        ipValidity.textContent = "Resolving URL...";
+        const response = await fetch("/api/resolve?url=" + encodeURIComponent(input));
+        const data = await response.json();
+        if (ipInput.value.trim() !== input) return null;
+        if (!response.ok) throw new Error(data.error || "Could not resolve URL.");
+        ipValidity.textContent = "Resolved IP: " + data.ip;
+        return stringToIP(data.ip);
+    } catch (error) {
+        if (ipInput.value.trim() === input) ipValidity.textContent = error.message;
+        return null;
+    }
+}
 
 /*
 Takes a string to parse it an an IP address. If the string does not match the format
@@ -162,9 +179,9 @@ ip validity display and the validIP variable. Function is also called
 on load of page.
 */
 function validateIP() {
-    const ip = getIP();
+    const ip = stringToIP(ipInput.value.trim());
     if (ip == null) {
-        ipValidity.textContent = "Invalid IP format";
+        ipValidity.textContent = "Enter a URL or IP address, then click Ping.";
         ipValidity.style.backgroundcolor = 'rgba(29, 46, 143, 0.16)';
         return;
     }
@@ -191,11 +208,13 @@ function showMyServers() {
 }
 
 // log in functions for logging in with gmail account
-document.getElementById("save-server-button").onclick = () => {
+document.getElementById("save-server-button").onclick = async () => {
     if (!currentUser) return alert("Sign in before saving a server.");
+    const userId = currentUser.id;
     const name = document.getElementById("server-name").value.trim();
-    const ip = getIP();
-    if (!name || !ip) return alert("Enter a server name and a valid IP address.");
+    const ip = await getIP();
+    if (currentUser?.id !== userId) return;
+    if (!name || !ip) return alert("Enter a server name and a valid URL or IP address.");
     savedServers.push({ name, ip: ip.join(".") });
     localStorage.setItem(`servers:${currentUser.id}`, JSON.stringify(savedServers));
     showMyServers();
@@ -217,6 +236,7 @@ async function setupLogin() {
         currentUser = user;
         savedServers = user ? JSON.parse(localStorage.getItem(`servers:${user.id}`) || "[]") : [];
         showMyServers();
+        if (typeof loadStats === "function") loadStats();
         if (user) {
             const button = document.createElement("button");
             button.type = "button";
@@ -241,3 +261,122 @@ window.addEventListener("load", setupLogin);
 try { ipInput.value = localStorage.getItem("lastIP") ?? ""; } catch {}
 validateIP();
 loadMonitors();
+// ---------- Homelab stats (Unraid + Proxmox) ----------
+const formatBytes = bytes => {
+    if (bytes == null || isNaN(bytes)) return "n/a";
+    const units = ["B", "KB", "MB", "GB", "TB", "PB"];
+    let i = 0;
+    while (bytes >= 1024 && i < units.length - 1) { bytes /= 1024; i++; }
+    return `${bytes.toFixed(i === 0 ? 0 : 1)} ${units[i]}`;
+};
+
+// Line graph of recent percentages (0-100). Nulls are gaps (server unreachable).
+// Newest sample sits at the right edge; the graph fills in from the right.
+function sparkline(values, length, sampleMs) {
+    const NS = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("class", "stat-graph");
+    svg.setAttribute("viewBox", `0 0 ${length - 1} 100`);
+    svg.setAttribute("preserveAspectRatio", "none");
+    const title = document.createElementNS(NS, "title");
+    title.textContent = `Last ${Math.round((length * sampleMs) / 60000)} minutes`;
+    svg.appendChild(title);
+
+    const offset = length - values.length;
+    const last = values[values.length - 1];
+    const high = last != null && last >= 90;
+    let run = [];
+    const flush = () => {
+        if (run.length > 1) {
+            const line = run.map(([x, y], i) => `${i ? "L" : "M"}${x} ${y}`).join(" ");
+            const area = document.createElementNS(NS, "path");
+            area.setAttribute("d", `${line} L${run[run.length - 1][0]} 100 L${run[0][0]} 100 Z`);
+            area.setAttribute("class", high ? "area high" : "area");
+            const stroke = document.createElementNS(NS, "path");
+            stroke.setAttribute("d", line);
+            stroke.setAttribute("class", high ? "line high" : "line");
+            stroke.setAttribute("vector-effect", "non-scaling-stroke");
+            svg.append(area, stroke);
+        }
+        run = [];
+    };
+    values.forEach((v, i) => {
+        if (v == null) return flush();
+        run.push([i + offset, 100 - Math.min(100, Math.max(0, v))]);
+    });
+    flush();
+    return svg;
+}
+
+// Builds one row: label, value text, and either a history graph or a fill bar (0-100)
+function statRow(label, value, percent, graph) {
+    const row = document.createElement("div");
+    row.className = "stat-row";
+    const name = document.createElement("span");
+    name.className = "stat-label";
+    name.textContent = label;
+    const text = document.createElement("span");
+    text.textContent = value;
+    row.append(name, text);
+    if (graph) {
+        row.appendChild(graph);
+    } else if (percent != null && !isNaN(percent)) {
+        const bar = document.createElement("div");
+        bar.className = "stat-bar";
+        const fill = document.createElement("div");
+        fill.style.width = `${Math.min(100, Math.max(0, percent))}%`;
+        if (percent >= 90) fill.className = "high";
+        bar.appendChild(fill);
+        row.appendChild(bar);
+    }
+    return row;
+}
+
+function statCard(title, s, past, length, sampleMs) {
+    const card = document.createElement("div");
+    card.className = "stat-card";
+    const h = document.createElement("h3");
+    h.textContent = title;
+    card.appendChild(h);
+
+    if (!s.configured) {
+        card.appendChild(statRow("Status", "Not set up in .env"));
+        return card;
+    }
+    if (s.error && !s.stale) {
+        card.appendChild(statRow("Error", s.error));
+        return card;
+    }
+    if (s.stale) {
+        const seconds = Math.round((Date.now() - s.updated) / 1000);
+        const warn = statRow("Last check failed", `showing data from ${seconds}s ago`);
+        warn.classList.add("stale");
+        warn.title = s.error;
+        card.appendChild(warn);
+    }
+    const graph = key => sparkline(past.map(p => p[key]), length, sampleMs);
+    card.appendChild(statRow("CPU load", `${s.cpuPercent.toFixed(1)}%`, s.cpuPercent, graph("cpu")));
+    const memPct = (s.memory.used / s.memory.total) * 100;
+    card.appendChild(statRow("RAM used", `${formatBytes(s.memory.used)} / ${formatBytes(s.memory.total)}`, memPct, graph("mem")));
+    for (const d of s.disks) {
+        card.appendChild(statRow(`Disk: ${d.name}`, `${formatBytes(d.free)} free of ${formatBytes(d.total)}`, (d.used / d.total) * 100));
+    }
+    return card;
+}
+
+async function loadStats() {
+    const box = document.getElementById("homelab-stats");
+    try {
+        const r = await fetch("/api/stats");
+        const data = await r.json();
+        if (!r.ok) { box.textContent = data.error || "Couldn't load stats."; return; }
+        box.replaceChildren(
+            statCard("Unraid", data.unraid, data.history.unraid, data.historyLength, data.sampleMs),
+            statCard("Proxmox", data.proxmox, data.history.proxmox, data.historyLength, data.sampleMs),
+        );
+    } catch {
+        box.textContent = "Couldn't reach the server.";
+    }
+}
+loadStats();
+setInterval(loadStats, Timing_MS);
