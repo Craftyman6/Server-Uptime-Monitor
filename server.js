@@ -8,17 +8,8 @@ try {
   process.loadEnvFile(envPath);
   console.log(`Loaded settings from ${envPath}`);
 } catch {
-  console.warn(`No .env file found at ${envPath} (check the name isn't .env.txt)`);
+  console.warn(`No .env file found at ${envPath} (check the name isn't .env.example)`);
 }
-// Show which homelab settings are missing, without printing any secrets
-for (const [name, keys] of Object.entries({
-  Unraid: ["UNRAID_URL", "UNRAID_API_KEY"],
-  Proxmox: ["PROXMOX_URL", "PROXMOX_TOKEN_ID", "PROXMOX_TOKEN_SECRET", "PROXMOX_NODE"],
-})) {
-  const missing = keys.filter(k => !process.env[k]);
-  console.log(`${name}: ${missing.length ? `not set up (missing ${missing.join(", ")})` : "settings found"}`);
-}
-
 const express = require("express");
 const { execFile } = require("child_process");
 const net = require("net");
@@ -178,9 +169,8 @@ app.get("/api/history", validIp, (req, res) => res.json({
   history: store.history[req.query.ip] ?? [],
 }));
 
-// HOMELAB STATS (Unraid + Proxmox, keys from .env)
-const { getAllStats, startSampling } = require("./stats");
-startSampling();
+// HOMELAB STATS (credentials are submitted by the page and never persisted)
+const { getAllStats } = require("./stats");
 
 // If Google sign-in is set up, only signed-in users can see homelab stats
 const requireUser = (req, res, next) => {
@@ -190,8 +180,16 @@ const requireUser = (req, res, next) => {
   res.status(401).json({ error: "Sign in to see homelab stats." });
 };
 
-app.get("/api/stats", requireUser, async (req, res) => {
-  res.set("Cache-Control", "no-store").json(await getAllStats());
+app.post("/api/stats", requireUser, async (req, res) => {
+  if (!req.is("application/json") ||
+      (req.get("origin") && req.get("origin") !== `${req.protocol}://${req.get("host")}`)) {
+    return res.status(403).json({ error: "Refresh the page and try again." });
+  }
+  try {
+    res.set("Cache-Control", "no-store").json(await getAllStats(req.body));
+  } catch (error) {
+    res.status(400).json({ error: error.message });
+  }
 });
 
 app.listen(3000, () => console.log("http://localhost:3000"));
