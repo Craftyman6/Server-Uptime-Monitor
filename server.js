@@ -84,6 +84,7 @@ app.post("/api/auth/logout", (req, res) => {
 
 // Store history in .json
 const SAVE_FILE = "history.json";
+const DOWNTIME_FILE = "downtime.json";
 const MAX_ENTRIES = 50;
 const INTERVAL_MS = 5000;
 
@@ -94,6 +95,10 @@ let store = { targets: [], history: {} };
 // Catch error for no history on first run
 try { store = JSON.parse(fs.readFileSync(SAVE_FILE, "utf8")); } catch {}
 
+// Keep outages separately so they survive the rolling history limit and restarts.
+let downtime = {};
+try { downtime = JSON.parse(fs.readFileSync(DOWNTIME_FILE, "utf8")); }
+catch (error) { if (error.code !== "ENOENT") throw error; }
 
 // Write the storage to json
 const save = () => fs.writeFile(SAVE_FILE, JSON.stringify(store), () => {});
@@ -116,11 +121,21 @@ function pingHost(ip) {
 setInterval(async () => {
   for (const ip of store.targets) {
     const result = await pingHost(ip);
+    const time = Date.now();
+    const outages = (downtime[ip] ??= []);
+    const last = outages[outages.length - 1];
+    if (!result.up && (!last || last.end !== null)) {
+      outages.push({ start: time, end: null });
+    } else if (result.up && last?.end === null) {
+      last.end = time;
+    }
     const list = (store.history[ip] ??= []);
-    list.push({ time: Date.now(), ...result });
+    list.push({ time, ...result });
     if (list.length > MAX_ENTRIES) list.shift();
   }
   save();
+  try { fs.writeFileSync(DOWNTIME_FILE, JSON.stringify(downtime, null, 2)); }
+  catch (error) { console.error("Saving downtime:", error.message); }
 }, INTERVAL_MS);
 
 // input checking

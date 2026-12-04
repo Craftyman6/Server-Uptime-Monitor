@@ -1,5 +1,6 @@
 # Server Uptime Monitor session information
 history.json
+downtime.json
 
 # Logs
 logs
