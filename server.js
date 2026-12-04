@@ -21,6 +21,14 @@ const fs = require("fs");
 
 // Create the server app
 const app = express();
+// Behind Cloudflare Tunnel trust its X-Forwarded-Proto header so req.protocol is "https"
+// Origin checks below match the browser's origin. TRUST_PROXY=loopback when the proxy runs on the same host/network
+if (process.env.TRUST_PROXY) {
+  const tp = process.env.TRUST_PROXY;
+  app.set("trust proxy", tp === "true" ? true : /^\d+$/.test(tp) ? Number(tp) : tp);
+}
+// Optional allowlist: comma-separated emails that may sign in. Empty = any verified Google account.
+const allowedEmails = (process.env.ALLOWED_EMAILS || "").split(",").map(e => e.trim().toLowerCase()).filter(Boolean);
 const clientId = process.env.GOOGLE_CLIENT_ID || "";
 const jose = import("jose");
 const googleKeys = jose.then(({ createRemoteJWKSet }) =>
@@ -56,6 +64,10 @@ app.post("/api/auth/google", async (req, res) => {
       algorithms: ["RS256"], requiredClaims: ["exp", "sub", "email", "nonce"],
     });
     if (payload.email_verified !== true || !cookie(req, "uptime_nonce") || payload.nonce !== cookie(req, "uptime_nonce")) throw new Error("Invalid identity");
+    if (allowedEmails.length && !allowedEmails.includes(String(payload.email).toLowerCase())) {
+      console.warn("Google sign-in: email not in ALLOWED_EMAILS");
+      return res.status(403).json({ error: "This account is not allowed to sign in." });
+    }
     const id = randomBytes(32).toString("hex");
     const maxAge = Math.min(3600000, payload.exp * 1000 - Date.now());
     sessions.delete(cookie(req, "uptime_session"));
@@ -74,7 +86,8 @@ app.post("/api/auth/logout", (req, res) => {
 });
 
 // Store history in .json
-const SAVE_FILE = "history.json";
+// DATA_DIR lets Docker keep history on a volume; defaults to the working folder
+const SAVE_FILE = path.join(process.env.DATA_DIR || ".", "history.json");
 const MAX_ENTRIES = 50;
 const INTERVAL_MS = 5000;
 
@@ -192,4 +205,5 @@ app.post("/api/stats", requireUser, async (req, res) => {
   }
 });
 
-app.listen(3000, () => console.log("http://localhost:3000"));
+const PORT = Number(process.env.PORT) || 3000;
+app.listen(PORT, () => console.log(`http://localhost:${PORT}`));
