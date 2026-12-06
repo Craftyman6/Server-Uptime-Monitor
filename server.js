@@ -8,17 +8,8 @@ try {
   process.loadEnvFile(envPath);
   console.log(`Loaded settings from ${envPath}`);
 } catch {
-  console.warn(`No .env file found at ${envPath} (check the name isn't .env.txt)`);
+  console.warn(`No .env file found at ${envPath} (check the name isn't .env.example)`);
 }
-// Show which homelab settings are missing, without printing any secrets
-for (const [name, keys] of Object.entries({
-  Unraid: ["UNRAID_URL", "UNRAID_API_KEY"],
-  Proxmox: ["PROXMOX_URL", "PROXMOX_TOKEN_ID", "PROXMOX_TOKEN_SECRET", "PROXMOX_NODE"],
-})) {
-  const missing = keys.filter(k => !process.env[k]);
-  console.log(`${name}: ${missing.length ? `not set up (missing ${missing.join(", ")})` : "settings found"}`);
-}
-
 const express = require("express");
 const { execFile } = require("child_process");
 const net = require("net");
@@ -30,6 +21,14 @@ const fs = require("fs");
 
 // Create the server app
 const app = express();
+// Behind Cloudflare Tunnel trust its X-Forwarded-Proto header so req.protocol is "https"
+// Origin checks below match the browser's origin. TRUST_PROXY=loopback when the proxy runs on the same host/network
+if (process.env.TRUST_PROXY) {
+  const tp = process.env.TRUST_PROXY;
+  app.set("trust proxy", tp === "true" ? true : /^\d+$/.test(tp) ? Number(tp) : tp);
+}
+// Optional allowlist: comma-separated emails that may sign in. Empty = any verified Google account.
+const allowedEmails = (process.env.ALLOWED_EMAILS || "").split(",").map(e => e.trim().toLowerCase()).filter(Boolean);
 const clientId = process.env.GOOGLE_CLIENT_ID || "";
 const jose = import("jose");
 const googleKeys = jose.then(({ createRemoteJWKSet }) =>
@@ -65,6 +64,10 @@ app.post("/api/auth/google", async (req, res) => {
       algorithms: ["RS256"], requiredClaims: ["exp", "sub", "email", "nonce"],
     });
     if (payload.email_verified !== true || !cookie(req, "uptime_nonce") || payload.nonce !== cookie(req, "uptime_nonce")) throw new Error("Invalid identity");
+    if (allowedEmails.length && !allowedEmails.includes(String(payload.email).toLowerCase())) {
+      console.warn("Google sign-in: email not in ALLOWED_EMAILS");
+      return res.status(403).json({ error: "This account is not allowed to sign in." });
+    }
     const id = randomBytes(32).toString("hex");
     const maxAge = Math.min(3600000, payload.exp * 1000 - Date.now());
     sessions.delete(cookie(req, "uptime_session"));
@@ -83,8 +86,9 @@ app.post("/api/auth/logout", (req, res) => {
 });
 
 // Store history in .json
-const SAVE_FILE = "history.json";
-const DOWNTIME_FILE = "downtime.json";
+// DATA_DIR lets Docker keep history on a volume; defaults to the working folder
+const SAVE_FILE = path.join(process.env.DATA_DIR || ".", "history.json");
+const DOWNTIME_FILE = path.join(process.env.DATA_DIR || ".", "downtime.json");
 const MAX_ENTRIES = 50;
 const INTERVAL_MS = 5000;
 
@@ -193,9 +197,8 @@ app.get("/api/history", validIp, (req, res) => res.json({
   history: store.history[req.query.ip] ?? [],
 }));
 
-// HOMELAB STATS (Unraid + Proxmox, keys from .env)
-const { getAllStats, startSampling } = require("./stats");
-startSampling();
+// HOMELAB STATS (credentials are submitted by the page and never persisted)
+const { getAllStats } = require("./stats");
 
 // If Google sign-in is set up, only signed-in users can see homelab stats
 const requireUser = (req, res, next) => {
@@ -205,8 +208,17 @@ const requireUser = (req, res, next) => {
   res.status(401).json({ error: "Sign in to see homelab stats." });
 };
 
-app.get("/api/stats", requireUser, async (req, res) => {
-  res.set("Cache-Control", "no-store").json(await getAllStats());
+app.post("/api/stats", requireUser, async (req, res) => {
+  if (!req.is("application/json") ||
+      (req.get("origin") && req.get("origin") !== `${req.protocol}://${req.get("host")}`)) {
+    return res.status(403).json({ error: "Refresh the page and try again." });
+  }
+  try {
+    res.set("Cache-Control", "no-store").json(await getAllStats(req.body));
+  } catch (error) {
+    res.status(400).json({ error: error.message });
+  }
 });
 
-app.listen(3000, () => console.log("http://localhost:3000"));
+const PORT = Number(process.env.PORT) || 3000;
+app.listen(PORT, () => console.log(`http://localhost:${PORT}`));

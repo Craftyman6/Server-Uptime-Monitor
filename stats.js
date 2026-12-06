@@ -1,13 +1,12 @@
 // Pulls live CPU, RAM and disk stats from Unraid (GraphQL API, Unraid 7.2+)
-// and Proxmox VE (REST API).
-// Credentials come from .env and never leave the server.
+// and Proxmox VE (REST API), using configuration submitted by the page.
 
 const http = require("http");
 const https = require("https");
+const { createHash } = require("crypto");
 
-const env = process.env;
 // Homelab boxes usually use self-signed certs; allow them unless told otherwise
-const allowSelfSigned = env.ALLOW_SELF_SIGNED !== "false";
+const allowSelfSigned = process.env.ALLOW_SELF_SIGNED !== "false";
 
 // Fresh connection per request. Node reuses idle connections by default, and Proxmox
 // closes idle ones on its side, so a reused one can fail with "read ECONNRESET".
@@ -69,15 +68,16 @@ const requestJson = (url, opts = {}) =>
 const num = v => (v === null || v === undefined || v === "" ? null : Number(v));
 
 // ---------- Unraid ----------
-async function getUnraid() {
-  if (!env.UNRAID_URL || !env.UNRAID_API_KEY) return { configured: false };
+async function getUnraid(config) {
+  if (!config.url && !config.apiKey) return { configured: false };
+  if (!config.url || !config.apiKey) throw new Error("Enter both the Unraid URL and API key.");
   const query = `{
     metrics { cpu { percentTotal } memory { total used percentTotal } }
     array { capacity { kilobytes { free used total } } }
   }`;
-  const res = await requestJson(new URL("/graphql", env.UNRAID_URL).href, {
+  const res = await requestJson(new URL("/graphql", config.url).href, {
     method: "POST",
-    headers: { "Content-Type": "application/json", "x-api-key": env.UNRAID_API_KEY },
+    headers: { "Content-Type": "application/json", "x-api-key": config.apiKey },
     body: JSON.stringify({ query }),
   });
   if (res.errors?.length) throw new Error(res.errors[0].message);
@@ -97,13 +97,16 @@ async function getUnraid() {
 }
 
 // ---------- Proxmox ----------
-async function getProxmox() {
-  if (!env.PROXMOX_URL || !env.PROXMOX_TOKEN_ID || !env.PROXMOX_TOKEN_SECRET || !env.PROXMOX_NODE) {
+async function getProxmox(config) {
+  if (!config.url && !config.tokenId && !config.tokenSecret && !config.node) {
     return { configured: false };
   }
-  const base = new URL("/api2/json/", env.PROXMOX_URL);
-  const node = encodeURIComponent(env.PROXMOX_NODE);
-  const headers = { Authorization: `PVEAPIToken=${env.PROXMOX_TOKEN_ID}=${env.PROXMOX_TOKEN_SECRET}` };
+  if (!config.url || !config.tokenId || !config.tokenSecret || !config.node) {
+    throw new Error("Enter the Proxmox URL, token ID, token secret, and node.");
+  }
+  const base = new URL("/api2/json/", config.url);
+  const node = encodeURIComponent(config.node);
+  const headers = { Authorization: `PVEAPIToken=${config.tokenId}=${config.tokenSecret}` };
   const get = path => requestJson(new URL(path, base).href, { headers }).then(r => r.data);
 
   const [status, storage] = await Promise.all([
@@ -121,62 +124,97 @@ async function getProxmox() {
   };
 }
 
-// The server samples both machines every 5 seconds and keeps the last 5 minutes
-// of CPU and RAM use, so graphs are already filled in when someone opens the page.
-// Pages just read the latest sample, so open tabs never add load on the servers.
 const SAMPLE_MS = 5000;
 const HISTORY_LENGTH = 60; // 60 samples x 5 s = 5 minutes
-const history = { unraid: [], proxmox: [] };
-let latest = null;
-let firstSample = null;
+const configurations = new Map();
+const MAX_CONFIGURATIONS = 100;
+
+function configValue(value, name, maxLength) {
+  if (value === undefined) return "";
+  if (typeof value !== "string" || value.length > maxLength) {
+    throw new Error(`Invalid ${name}.`);
+  }
+  return value.trim();
+}
+
+function normalizeConfig(input) {
+  if (!input || typeof input !== "object" || Array.isArray(input)) {
+    throw new Error("Invalid homelab configuration.");
+  }
+  const unraid = input.unraid ?? {};
+  const proxmox = input.proxmox ?? {};
+  if (!unraid || typeof unraid !== "object" || Array.isArray(unraid) ||
+      !proxmox || typeof proxmox !== "object" || Array.isArray(proxmox)) {
+    throw new Error("Invalid homelab configuration.");
+  }
+  const config = {
+    unraid: {
+      url: configValue(unraid.url, "Unraid URL", 2048),
+      apiKey: configValue(unraid.apiKey, "Unraid API key", 4096),
+    },
+    proxmox: {
+      url: configValue(proxmox.url, "Proxmox URL", 2048),
+      tokenId: configValue(proxmox.tokenId, "Proxmox token ID", 512),
+      tokenSecret: configValue(proxmox.tokenSecret, "Proxmox token secret", 4096),
+      node: configValue(proxmox.node, "Proxmox node", 256),
+    },
+  };
+  for (const service of [config.unraid, config.proxmox]) {
+    if (service.url) {
+      const url = new URL(service.url);
+      if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) {
+        throw new Error("Homelab URLs must use HTTP or HTTPS and must not contain credentials.");
+      }
+    }
+  }
+  return config;
+}
 
 const settle = p => p.then(data => data, error => ({ configured: true, error: error.message }));
 
-let sampling = false;
-const lastGood = { unraid: null, proxmox: null };
+async function getAllStats(input) {
+  const config = normalizeConfig(input);
+  const key = createHash("sha256").update(JSON.stringify(config)).digest("hex");
+  let state = configurations.get(key);
+  if (!state) {
+    state = {
+      history: { unraid: [], proxmox: [] },
+      lastGood: { unraid: null, proxmox: null },
+    };
+    if (configurations.size >= MAX_CONFIGURATIONS) {
+      configurations.delete(configurations.keys().next().value);
+    }
+  } else {
+    configurations.delete(key);
+  }
+  configurations.set(key, state);
 
-async function sample() {
-  if (sampling) return; // a slow server shouldn't pile up overlapping checks
-  sampling = true;
-  try { await takeSample(); } finally { sampling = false; }
-}
-
-async function takeSample() {
-  let [unraid, proxmox] = await Promise.all([settle(getUnraid()), settle(getProxmox())]);
+  let [unraid, proxmox] = await Promise.all([
+    settle(getUnraid(config.unraid)),
+    settle(getProxmox(config.proxmox)),
+  ]);
   const time = Date.now();
   for (const [name, s] of Object.entries({ unraid, proxmox })) {
     if (!s.configured) continue;
     const ok = !s.error;
     // A failed sample is stored as a gap so the graph shows when the server was unreachable
-    history[name].push({
+    state.history[name].push({
       time,
       cpu: ok ? s.cpuPercent : null,
       mem: ok && s.memory.total ? (s.memory.used / s.memory.total) * 100 : null,
     });
-    if (history[name].length > HISTORY_LENGTH) history[name].shift();
+    if (state.history[name].length > HISTORY_LENGTH) state.history[name].shift();
   }
   // On a failed check, keep showing the last good numbers with the error attached,
   // so one missed sample doesn't blank the card
   const withFallback = (name, s) => {
     if (!s.configured) return s;
-    if (!s.error) { lastGood[name] = { ...s, updated: time }; return lastGood[name]; }
-    return lastGood[name] ? { ...lastGood[name], error: s.error, stale: true } : s;
+    if (!s.error) { state.lastGood[name] = { ...s, updated: time }; return state.lastGood[name]; }
+    return state.lastGood[name] ? { ...state.lastGood[name], error: s.error, stale: true } : s;
   };
   unraid = withFallback("unraid", unraid);
   proxmox = withFallback("proxmox", proxmox);
-  latest = { unraid, proxmox, time };
+  return { unraid, proxmox, time, history: state.history, historyLength: HISTORY_LENGTH, sampleMs: SAMPLE_MS };
 }
 
-function startSampling() {
-  if (firstSample) return firstSample;
-  firstSample = sample();
-  setInterval(() => sample().catch(error => console.error("Stats sample:", error.message)), SAMPLE_MS);
-  return firstSample;
-}
-
-async function getAllStats() {
-  if (!latest) await startSampling();
-  return { ...latest, history, historyLength: HISTORY_LENGTH, sampleMs: SAMPLE_MS };
-}
-
-module.exports = { getAllStats, startSampling };
+module.exports = { getAllStats };

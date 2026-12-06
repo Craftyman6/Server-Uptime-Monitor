@@ -154,3 +154,5 @@ vite.config.ts.timestamp-*
 
 # env file for api keys
 .env
+# Docker stack secrets
+stack.env

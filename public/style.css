@@ -74,8 +74,19 @@ button {
     padding: 10px 10px;
     font-size: 16px;
     cursor: pointer;
-    margin-top: 2px;
+    margin-top: 10px;
     margin-bottom: 0px;
+    border-radius: 10px;
+}
+
+input[type="text"],
+input[type="password"] {
+    background-color: #292d54;
+    color: #afb5eb;
+    border: 2px solid #afb5eb;
+    padding: 10px 10px;
+    font-size: 16px;
+    border-radius: 10px;
 }
 
 button:hover {
@@ -89,11 +100,11 @@ input:hover {
 }
 
 section {
-    display: flex;
+    display: block;
     align-items: center;
     gap: 10px;
     padding: 10px;
-    margin-top: -5%;
+    margin-top: 0;
     margin-bottom: 2%;
     justify-content: center;
     flex-wrap: wrap;
@@ -154,9 +165,23 @@ section {
         font-size: 7px; 
     }
 }
-#homelab-stats {
+
+.homelab-section {
+    display: block;
     width: 100%;
-    display: flex;
+    justify-content: center;
+}
+.homelab-section label,
+.homelab-section input {
+    display: block;
+}
+.homelab-section input {
+    box-sizing: border-box;
+    width: 100%;
+}
+#unraid-stats#proxmox-stats {
+    width: 100%;
+    display: block;
     flex-wrap: wrap;
     gap: 20px;
     justify-content: center;

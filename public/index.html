@@ -24,8 +24,6 @@
         </section>
         <section>   
             <button type="button" onclick="ping()"><b>Ping</b></button>
-        </section>
-        <section>
             <div id="ping-results">Ready for ping</div>
         </section>
         <section>
@@ -36,7 +34,29 @@
         </section>
         <section>
             <h2>Homelab</h2>
-            <div id="homelab-stats">Loading stats...</div>
+            <p>Have an Unraid or Proxmox VM? Use the configuration below to monitor its uptimes stats, such as CPU usage, RAM load, and disk storage</p>
+            <div class="homelab-section">
+                <h3>Unraid</h3>
+                <label for="unraid-url">URL:</label>
+                <input id="unraid-url" type="text"  placeholder="https://example.com">
+                <label for="unraid-api-key">API key:</label>
+                <input id="unraid-api-key" type="password"  placeholder="your-unraid-api-key">
+                <button id="unraid-btn" onclick="loadStats()">Connect</button>
+                <div id="unraid-stats"></div>
+            </div>
+            <div class="homelab-section">
+                <h3>Proxmox</h3>
+                <label for="proxmox-url">URL:</label>
+                <input id="proxmox-url" type="text"  placeholder="https://example.com">
+                <label for="proxmox-token-id">Token ID:</label>
+                <input id="proxmox-token-id" type="text"  placeholder="root@pam!uptime">
+                <label for="proxmox-token-secret">Token secret</label>
+                <input id="proxmox-token-secret" type="password"  placeholder="your-token-uuid">
+                <label for="proxmox-node">Node:</label>
+                <input id="proxmox-node" type="text"  placeholder="pve">
+                <button id="proxmox-btn" onclick="loadStats()">Connect</button>
+                <div id="proxmox-stats"></div>
+            </div>
         </section>
         <section>
             <h2>My Servers</h2>
@@ -45,3 +65,5 @@
     </main>
 </body>
 </html>
+
+<!-- This is a test note and will not show on the page for webhook test -->
