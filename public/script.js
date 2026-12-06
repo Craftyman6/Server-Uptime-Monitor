@@ -276,7 +276,27 @@ function showMyServers() {
     list.replaceChildren();
     for (const server of savedServers) {
         const entry = document.createElement("p");
-        entry.textContent = `${server.name} (${server.ip})`;
+        const selectButton = document.createElement("button");
+        selectButton.type = "button";
+        selectButton.textContent = `${server.name} (${server.ip})`;
+        selectButton.onclick = () => {
+            ipInput.value = server.ip;
+            validateIP();
+            ipInput.focus();
+        };
+        entry.appendChild(selectButton);
+        const removeButton = document.createElement("button");
+        removeButton.type = "button";
+        removeButton.textContent = "×";
+        removeButton.setAttribute("aria-label", `Remove ${server.name}`);
+        const userId = currentUser?.id;
+        removeButton.onclick = () => {
+            if (!currentUser || currentUser.id !== userId) return;
+            savedServers.splice(savedServers.indexOf(server), 1);
+            localStorage.setItem(`servers:${userId}`, JSON.stringify(savedServers));
+            showMyServers();
+        };
+        entry.append(" ", removeButton);
         list.appendChild(entry);
     }
 }

@@ -75,7 +75,7 @@ app.post("/api/auth/google", async (req, res) => {
     setTimeout(() => sessions.delete(id), maxAge).unref();
     res.clearCookie("uptime_nonce", cookieOptions).cookie("uptime_session", id, { ...cookieOptions, maxAge }).json({ ok: true });
   } catch (error) {
-    console.error("Google sign-in:", error.code || error.message);
+    console.error("Google sign-in:", error.code || "verification failed", error.claim || "", error.message);
     res.status(401).json({ error: "Google sign-in failed. Refresh and try again." });
   }
 });
