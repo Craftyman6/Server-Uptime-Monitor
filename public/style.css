@@ -165,9 +165,23 @@ section {
         font-size: 7px; 
     }
 }
-#homelab-stats {
+
+.homelab-section {
+    display: block;
     width: 100%;
-    display: flex;
+    justify-content: center;
+}
+.homelab-section label,
+.homelab-section input {
+    display: block;
+}
+.homelab-section input {
+    box-sizing: border-box;
+    width: 100%;
+}
+#unraid-stats#proxmox-stats {
+    width: 100%;
+    display: block;
     flex-wrap: wrap;
     gap: 20px;
     justify-content: center;

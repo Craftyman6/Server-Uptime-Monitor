@@ -340,7 +340,7 @@ function statCard(title, s, past, length, sampleMs) {
     card.appendChild(h);
 
     if (!s.configured) {
-        card.appendChild(statRow("Status", "Not set up in .env"));
+        card.appendChild(statRow("Status", "Not configured"));
         return card;
     }
     if (s.error && !s.stale) {
@@ -364,18 +364,46 @@ function statCard(title, s, past, length, sampleMs) {
     return card;
 }
 
+let statsLoading = false;
 async function loadStats() {
-    const box = document.getElementById("homelab-stats");
+    if (statsLoading) return;
+    const unraidBox = document.getElementById("unraid-stats");
+    const proxmoxBox = document.getElementById("proxmox-stats");
+    statsLoading = true;
     try {
-        const r = await fetch("/api/stats");
+        const r = await fetch("/api/stats", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                unraid: {
+                    url: document.getElementById("unraid-url").value,
+                    apiKey: document.getElementById("unraid-api-key").value,
+                },
+                proxmox: {
+                    url: document.getElementById("proxmox-url").value,
+                    tokenId: document.getElementById("proxmox-token-id").value,
+                    tokenSecret: document.getElementById("proxmox-token-secret").value,
+                    node: document.getElementById("proxmox-node").value,
+                },
+            }),
+        });
         const data = await r.json();
-        if (!r.ok) { box.textContent = data.error || "Couldn't load stats."; return; }
-        box.replaceChildren(
-            statCard("Unraid", data.unraid, data.history.unraid, data.historyLength, data.sampleMs),
-            statCard("Proxmox", data.proxmox, data.history.proxmox, data.historyLength, data.sampleMs),
+        if (!r.ok) {
+            unraidBox.textContent = data.error || "Couldn't load stats.";
+            proxmoxBox.textContent = data.error || "Couldn't load stats.";
+            return;
+        }
+        unraidBox.replaceChildren(
+            statCard("Unraid", data.unraid, data.history.unraid, data.historyLength, data.sampleMs)
         );
-    } catch {
-        box.textContent = "Couldn't reach the server.";
+        proxmoxBox.replaceChildren(
+            statCard("Proxmox", data.proxmox, data.history.proxmox, data.historyLength, data.sampleMs)
+        );
+    } catch (error) {
+        unraidBox.textContent = error.message || "Couldn't reach the server.";
+        proxmoxBox.textContent = error.message || "Couldn't reach the server.";
+    } finally {
+        statsLoading = false;
     }
 }
 loadStats();
