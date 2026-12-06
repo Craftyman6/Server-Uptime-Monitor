@@ -128,7 +128,8 @@ setInterval(async () => {
     const time = Date.now();
     const outages = (downtime[ip] ??= []);
     const last = outages[outages.length - 1];
-    if (!result.up && (!last || last.end !== null)) {
+    const previous = store.history[ip]?.at(-1);
+    if (!result.up && (last ? last.end !== null : previous?.up !== false)) {
       outages.push({ start: time, end: null });
     } else if (result.up && last?.end === null) {
       last.end = time;
@@ -147,6 +148,27 @@ const validIp = (req, res, next) =>
   net.isIPv4(req.query.ip) ? next() : res.status(400).json({ error: "invalid ip" });
 
 // EXPRESS METHODS
+
+app.get("/api/downtime", (req, res) => {
+  const notices = Object.entries(downtime).flatMap(([ip, outages]) =>
+    outages.map(outage => ({ ip, ...outage }))
+  ).sort((a, b) => b.start - a.start);
+  res.set("Cache-Control", "no-store").json(notices);
+});
+
+app.delete("/api/downtime", (req, res) => {
+  if (req.get("origin") && req.get("origin") !== `${req.protocol}://${req.get("host")}`) {
+    return res.status(403).json({ error: "Refresh the page and try again." });
+  }
+  try {
+    fs.writeFileSync(DOWNTIME_FILE, "{}");
+    downtime = {};
+    res.json({ ok: true });
+  } catch (error) {
+    console.error("Clearing downtime:", error.message);
+    res.status(500).json({ error: "Could not clear downtime notices." });
+  }
+});
 
 // Resolve a URL or domain name to an IPv4 address.
 app.get("/api/resolve", async (req, res) => {
