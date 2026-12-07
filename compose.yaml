@@ -1,21 +1,23 @@
 # Server Uptime Monitor stack for Dockhand 
-#
 #   tailscale : joins your tailnet so the app can ping homelab machines
 #   app       : the Node/Express site, sharing tailscale's network namespace
-#
 # The cloudflared container to handle https
 
 services:
   tailscale:
     image: tailscale/tailscale:latest
     container_name: uptime-tailscale
-    hostname: uptime-monitor            # Tailnet node
+    # Tailnet node
+    hostname: uptime-monitor            
     environment:
       TS_AUTHKEY: ${TS_AUTHKEY:?Set TS_AUTHKEY}
       TS_STATE_DIR: /var/lib/tailscale
-      TS_USERSPACE: "false"             # kernel mode: needed for ICMP ping over the tailnet
-      TS_EXTRA_ARGS: --accept-routes    # to reach homelab subnet
-      TS_DEBUG_FIREWALL_MODE: nftables  # no legacy iptables table on VPS kernel
+      # kernel mode: needed for ICMP ping over the tailnet
+      TS_USERSPACE: "false"             
+      # to reach homelab subnet
+      TS_EXTRA_ARGS: --accept-routes
+      # no legacy iptables table on VPS kernel    
+      TS_DEBUG_FIREWALL_MODE: nftables  
     volumes:
       - tailscale-state:/var/lib/tailscale
     devices:
@@ -30,7 +32,8 @@ services:
   app:
     build: .
     image: server-uptime-monitor:local
-    pull_policy: build                  # rebuild from the repo on every deploy
+    # rebuild from the repo on every deploy
+    pull_policy: build                  
     container_name: uptime-app
     network_mode: service:tailscale
     depends_on:
@@ -38,10 +41,18 @@ services:
     environment:
       NODE_ENV: production
       DATA_DIR: /data
-      TRUST_PROXY: uniquelocal          # trust X-Forwarded-* from cloudflared
+      # trust X-Forwarded-* from cloudflared
+      TRUST_PROXY: uniquelocal          
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       ALLOWED_EMAILS: ${ALLOWED_EMAILS:-}
       ALLOW_SELF_SIGNED: ${ALLOW_SELF_SIGNED:-true}
+      # Optional saved homelab settings
+      UNRAID_URL: ${UNRAID_URL:-}
+      UNRAID_API_KEY: ${UNRAID_API_KEY:-}
+      PROXMOX_URL: ${PROXMOX_URL:-}
+      PROXMOX_TOKEN_ID: ${PROXMOX_TOKEN_ID:-}
+      PROXMOX_TOKEN_SECRET: ${PROXMOX_TOKEN_SECRET:-}
+      PROXMOX_NODE: ${PROXMOX_NODE:-}
     volumes:
       - app-data:/data
     restart: unless-stopped

@@ -219,7 +219,7 @@ app.get("/api/history", validIp, (req, res) => res.json({
   history: store.history[req.query.ip] ?? [],
 }));
 
-// HOMELAB STATS (credentials are submitted by the page and never persisted)
+// HOMELAB STATS 
 const { getAllStats } = require("./stats");
 
 // If Google sign-in is set up, only signed-in users can see homelab stats

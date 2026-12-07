@@ -329,6 +329,7 @@ async function setupLogin() {
         const { clientId, nonce, user } = await authRequest("config");
         currentUser = user;
         savedServers = user ? JSON.parse(localStorage.getItem(`servers:${user.id}`) || "[]") : [];
+        restoreHomelab(user);
         showMyServers();
         if (typeof loadStats === "function") loadStats();
         if (user) {
@@ -355,7 +356,7 @@ window.addEventListener("load", setupLogin);
 try { ipInput.value = localStorage.getItem("lastIP") ?? ""; } catch {}
 validateIP();
 loadMonitors();
-// ---------- Homelab stats (Unraid + Proxmox) ----------
+//  Homelab stats (Unraid + Proxmox) 
 const formatBytes = bytes => {
     if (bytes == null || isNaN(bytes)) return "n/a";
     const units = ["B", "KB", "MB", "GB", "TB", "PB"];
@@ -437,6 +438,11 @@ function statCard(title, s, past, length, sampleMs) {
         card.appendChild(statRow("Status", "Not configured"));
         return card;
     }
+    if (s.fromServer) {
+        const note = statRow("Settings", "Saved on the server (leave the fields blank to use them)");
+        note.classList.add("stale");
+        card.appendChild(note);
+    }
     if (s.error && !s.stale) {
         card.appendChild(statRow("Error", s.error));
         return card;
@@ -502,3 +508,35 @@ async function loadStats() {
 }
 loadStats();
 setInterval(loadStats, Timing_MS);
+
+//  Remember homelab connection info 
+// Saved in this browser per Google account API keys are kept in localStorage on this device; "Forget" removes them.
+const HOMELAB_FIELDS = ["unraid-url", "unraid-api-key", "proxmox-url", "proxmox-token-id", "proxmox-token-secret", "proxmox-node"];
+const homelabKey = user => `homelab:${user.id}`;
+
+function restoreHomelab(user) {
+    let saved = {};
+    if (user) {
+        try { saved = JSON.parse(localStorage.getItem(homelabKey(user)) || "{}"); } catch {}
+    }
+    for (const id of HOMELAB_FIELDS) document.getElementById(id).value = saved[id] ?? "";
+}
+
+function saveHomelab() {
+    if (!currentUser) return;
+    const data = {};
+    for (const id of HOMELAB_FIELDS) data[id] = document.getElementById(id).value.trim();
+    try { localStorage.setItem(homelabKey(currentUser), JSON.stringify(data)); } catch {}
+}
+
+// Save whenever Connect is clicked (the buttons' own onclick still loads the stats)
+document.getElementById("unraid-btn").addEventListener("click", saveHomelab);
+document.getElementById("proxmox-btn").addEventListener("click", saveHomelab);
+
+document.getElementById("homelab-forget").onclick = () => {
+    if (currentUser) {
+        try { localStorage.removeItem(homelabKey(currentUser)); } catch {}
+    }
+    for (const id of HOMELAB_FIELDS) document.getElementById(id).value = "";
+    loadStats();
+};
