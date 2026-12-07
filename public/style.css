@@ -295,3 +295,14 @@ section {
     cursor: help;
 }
 .stat-row.stale .stat-label { color: #f1c40f; }
+
+.homelab-note {
+    font-size: 14px;
+    color: #afb5eb;
+}
+
+#homelab-forget {
+    padding: 4px 10px;
+    font-size: 13px;
+    margin-left: 6px;
+}
