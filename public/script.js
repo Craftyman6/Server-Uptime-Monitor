@@ -3,6 +3,80 @@ const pingResults = document.getElementById("ping-results");
 const ipValidity = document.getElementById("ip-validity");
 let validIP = false;
 
+const downtimeAlert = document.getElementById("downtime-alert");
+const downtimePanel = document.getElementById("downtime-panel");
+const downtimeCount = document.getElementById("downtime-count");
+const downtimeList = document.getElementById("downtime-list");
+const downtimeMessage = document.getElementById("downtime-message");
+const clearDowntime = document.getElementById("clear-downtime");
+let downtimeVersion = 0;
+let clearingDowntime = false;
+
+function showDowntime(notices) {
+    downtimeCount.textContent = notices.length;
+    downtimeCount.hidden = notices.length === 0;
+    downtimeAlert.setAttribute("aria-label", `Downtime notices: ${notices.length}`);
+    downtimeList.replaceChildren();
+    for (const notice of notices) {
+        const item = document.createElement("li");
+        const start = new Date(notice.start).toLocaleString();
+        const end = notice.end === null ? "No recovery recorded" : `Recovered: ${new Date(notice.end).toLocaleString()}`;
+        item.textContent = `${notice.ip} — Down: ${start}. ${end}.`;
+        downtimeList.appendChild(item);
+    }
+    downtimeMessage.textContent = notices.length ? "" : "No downtime notices.";
+    clearDowntime.disabled = notices.length === 0;
+}
+
+async function loadDowntime() {
+    if (clearingDowntime) return;
+    const version = ++downtimeVersion;
+    try {
+        const response = await fetch("/api/downtime");
+        if (!response.ok) throw new Error("Could not load downtime notices.");
+        const notices = await response.json();
+        if (version === downtimeVersion) showDowntime(notices);
+    } catch (error) {
+        if (version === downtimeVersion) downtimeMessage.textContent = error.message;
+    }
+}
+
+downtimeAlert.onclick = () => {
+    downtimePanel.hidden = !downtimePanel.hidden;
+    downtimeAlert.setAttribute("aria-expanded", String(!downtimePanel.hidden));
+    if (!downtimePanel.hidden) loadDowntime();
+};
+document.addEventListener("click", event => {
+    if (!downtimePanel.contains(event.target) && !downtimeAlert.contains(event.target)) {
+        downtimePanel.hidden = true;
+        downtimeAlert.setAttribute("aria-expanded", "false");
+    }
+});
+document.addEventListener("keydown", event => {
+    if (event.key === "Escape" && !downtimePanel.hidden) {
+        downtimePanel.hidden = true;
+        downtimeAlert.setAttribute("aria-expanded", "false");
+        downtimeAlert.focus();
+    }
+});
+clearDowntime.onclick = async () => {
+    clearingDowntime = true;
+    ++downtimeVersion;
+    clearDowntime.disabled = true;
+    try {
+        const response = await fetch("/api/downtime", { method: "DELETE" });
+        if (!response.ok) throw new Error("Could not clear downtime notices.");
+        showDowntime([]);
+    } catch (error) {
+        downtimeMessage.textContent = error.message;
+        clearDowntime.disabled = false;
+    } finally {
+        clearingDowntime = false;
+    }
+};
+loadDowntime();
+setInterval(loadDowntime, 5000);
+
 /*
 Initalizes ping to happen after button is pressed.
 */
@@ -202,7 +276,27 @@ function showMyServers() {
     list.replaceChildren();
     for (const server of savedServers) {
         const entry = document.createElement("p");
-        entry.textContent = `${server.name} (${server.ip})`;
+        const selectButton = document.createElement("button");
+        selectButton.type = "button";
+        selectButton.textContent = `${server.name} (${server.ip})`;
+        selectButton.onclick = () => {
+            ipInput.value = server.ip;
+            validateIP();
+            ipInput.focus();
+        };
+        entry.appendChild(selectButton);
+        const removeButton = document.createElement("button");
+        removeButton.type = "button";
+        removeButton.textContent = "×";
+        removeButton.setAttribute("aria-label", `Remove ${server.name}`);
+        const userId = currentUser?.id;
+        removeButton.onclick = () => {
+            if (!currentUser || currentUser.id !== userId) return;
+            savedServers.splice(savedServers.indexOf(server), 1);
+            localStorage.setItem(`servers:${userId}`, JSON.stringify(savedServers));
+            showMyServers();
+        };
+        entry.append(" ", removeButton);
         list.appendChild(entry);
     }
 }

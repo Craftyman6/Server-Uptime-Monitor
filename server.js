@@ -75,7 +75,7 @@ app.post("/api/auth/google", async (req, res) => {
     setTimeout(() => sessions.delete(id), maxAge).unref();
     res.clearCookie("uptime_nonce", cookieOptions).cookie("uptime_session", id, { ...cookieOptions, maxAge }).json({ ok: true });
   } catch (error) {
-    console.error("Google sign-in:", error.code || error.message);
+    console.error("Google sign-in:", error.code || "verification failed", error.claim || "", error.message);
     res.status(401).json({ error: "Google sign-in failed. Refresh and try again." });
   }
 });
@@ -88,6 +88,7 @@ app.post("/api/auth/logout", (req, res) => {
 // Store history in .json
 // DATA_DIR lets Docker keep history on a volume; defaults to the working folder
 const SAVE_FILE = path.join(process.env.DATA_DIR || ".", "history.json");
+const DOWNTIME_FILE = path.join(process.env.DATA_DIR || ".", "downtime.json");
 const MAX_ENTRIES = 50;
 const INTERVAL_MS = 5000;
 
@@ -98,6 +99,10 @@ let store = { targets: [], history: {} };
 // Catch error for no history on first run
 try { store = JSON.parse(fs.readFileSync(SAVE_FILE, "utf8")); } catch {}
 
+// Keep outages separately so they survive the rolling history limit and restarts.
+let downtime = {};
+try { downtime = JSON.parse(fs.readFileSync(DOWNTIME_FILE, "utf8")); }
+catch (error) { if (error.code !== "ENOENT") throw error; }
 
 // Write the storage to json
 const save = () => fs.writeFile(SAVE_FILE, JSON.stringify(store), () => {});
@@ -120,11 +125,22 @@ function pingHost(ip) {
 setInterval(async () => {
   for (const ip of store.targets) {
     const result = await pingHost(ip);
+    const time = Date.now();
+    const outages = (downtime[ip] ??= []);
+    const last = outages[outages.length - 1];
+    const previous = store.history[ip]?.at(-1);
+    if (!result.up && (last ? last.end !== null : previous?.up !== false)) {
+      outages.push({ start: time, end: null });
+    } else if (result.up && last?.end === null) {
+      last.end = time;
+    }
     const list = (store.history[ip] ??= []);
-    list.push({ time: Date.now(), ...result });
+    list.push({ time, ...result });
     if (list.length > MAX_ENTRIES) list.shift();
   }
   save();
+  try { fs.writeFileSync(DOWNTIME_FILE, JSON.stringify(downtime, null, 2)); }
+  catch (error) { console.error("Saving downtime:", error.message); }
 }, INTERVAL_MS);
 
 // input checking
@@ -132,6 +148,27 @@ const validIp = (req, res, next) =>
   net.isIPv4(req.query.ip) ? next() : res.status(400).json({ error: "invalid ip" });
 
 // EXPRESS METHODS
+
+app.get("/api/downtime", (req, res) => {
+  const notices = Object.entries(downtime).flatMap(([ip, outages]) =>
+    outages.map(outage => ({ ip, ...outage }))
+  ).sort((a, b) => b.start - a.start);
+  res.set("Cache-Control", "no-store").json(notices);
+});
+
+app.delete("/api/downtime", (req, res) => {
+  if (req.get("origin") && req.get("origin") !== `${req.protocol}://${req.get("host")}`) {
+    return res.status(403).json({ error: "Refresh the page and try again." });
+  }
+  try {
+    fs.writeFileSync(DOWNTIME_FILE, "{}");
+    downtime = {};
+    res.json({ ok: true });
+  } catch (error) {
+    console.error("Clearing downtime:", error.message);
+    res.status(500).json({ error: "Could not clear downtime notices." });
+  }
+});
 
 // Resolve a URL or domain name to an IPv4 address.
 app.get("/api/resolve", async (req, res) => {
