@@ -1,5 +1,5 @@
 # Server-Uptime-Monitor
-Simplistic web project for getting uptime information about a a piece of hardware.
+Web project for getting uptime information about any piece of hardware.
 
 Group project for CS37200 (Group 8)
 
@@ -20,6 +20,9 @@ Proxmox and Unraid Connection info can be entered in the .env file or after logg
 
 
 # Building
+# Deployed Site
+The finished site can be found at [https://uptime.rtea.house/](https://uptime.rtea.house/)
+# Building Locally
 ```
 $env:GOOGLE_CLIENT_ID = "your-client-id.apps.googleusercontent.com"
 $env:SESSION_SECRET = "use-a-long-random-string"
