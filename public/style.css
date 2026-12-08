@@ -343,3 +343,14 @@ section {
     font-size: 13px;
     margin-left: 6px;
 }
+
+/* Controls that need sign-in are hidden until the page knows you're signed in */
+body:not(.signed-in) .signed-in-only,
+body.signed-in .signed-out-only {
+    display: none !important;
+}
+
+.login-hint {
+    font-size: 14px;
+    color: #afb5eb;
+}

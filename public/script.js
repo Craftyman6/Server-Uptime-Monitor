@@ -119,17 +119,19 @@ async function addMonitor() {
     if (!r.ok) {console.log("fetch didn't work"); return;}
     const targets = await r.json();
     if (targets.includes(ip.join("."))) {console.log("ip already here"); return; }
-    await fetch(`/api/monitor?ip=${ip.join(".")}`, {
+    const added = await fetch(`/api/monitor?ip=${ip.join(".")}`, {
         method: "POST",
     });
+    if (!added.ok) return alert((await added.json().catch(() => ({}))).error || "Couldn't add the monitor.");
     loadMonitors();
 }
 
 // Removes the current IP from the list of monitored IPs, removing its respective element on the page
 async function removeMonitor(ip) {
-    await fetch(`/api/monitor?ip=${ip}`, {
+    const removed = await fetch(`/api/monitor?ip=${ip}`, {
         method: "DELETE"
     });
+    if (!removed.ok) return alert((await removed.json().catch(() => ({}))).error || "Couldn't remove the monitor.");
     loadMonitors();
 }
 
@@ -148,7 +150,7 @@ async function loadMonitors() {
         monitor.appendChild(label);
 
         removeButton = document.createElement("button");
-        removeButton.className = "remove-monitor-btn";
+        removeButton.className = "remove-monitor-btn signed-in-only";
         removeButton.textContent = "Remove";
         removeButton.onclick = () => removeMonitor(target);
         monitor.appendChild(removeButton);
@@ -328,6 +330,8 @@ async function setupLogin() {
         const box = document.getElementById("sign-in-button");
         const { clientId, nonce, user } = await authRequest("config");
         currentUser = user;
+        // Show the controls when signed in (or when Google sign-in isn't set up at all)
+        document.body.classList.toggle("signed-in", Boolean(user) || !clientId);
         savedServers = user ? JSON.parse(localStorage.getItem(`servers:${user.id}`) || "[]") : [];
         restoreHomelab(user);
         showMyServers();
@@ -439,7 +443,7 @@ function statCard(title, s, past, length, sampleMs) {
         return card;
     }
     if (s.fromServer) {
-        const note = statRow("Settings", "Saved on the server (leave the fields blank to use them)");
+        const note = statRow("Settings", "Saved on the server");
         note.classList.add("stale");
         card.appendChild(note);
     }
