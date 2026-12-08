@@ -144,8 +144,8 @@ setInterval(async () => {
 }, INTERVAL_MS);
 
 // SIGN-IN CHECKS
-// When Google sign-in is configured, changes (monitors, clearing notices, typed homelab
-// settings) need a signed-in user. Without GOOGLE_CLIENT_ID everything stays open.
+// Leave GOOGLE_CLIENT_ID empty and everything stays public
+// Hides controls behind login if GOOGLE_CLIENT_ID is set
 const isSignedIn = req => {
   if (!clientId) return true;
   const session = sessions.get(cookie(req, "uptime_session"));
