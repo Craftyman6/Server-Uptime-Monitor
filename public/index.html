@@ -24,7 +24,7 @@
                     <h2>Downtime notices</h2>
                     <p id="downtime-message" role="status">Loading notices...</p>
                     <ul id="downtime-list"></ul>
-                    <button id="clear-downtime" type="button" disabled>Clear all downtimes</button>
+                    <button id="clear-downtime" class="signed-in-only" type="button" disabled>Clear all downtimes</button>
                 </div>
             </div>
             <h1>Server Uptime Monitor</h1>
@@ -43,33 +43,39 @@
         </section>
         <section>
             <h2>Uptime</h2>
-            <button id="add-monitor-btn" type="button" onclick="addMonitor()"><b>Add Monitor</b></button>
+            <button id="add-monitor-btn" class="signed-in-only" type="button" onclick="addMonitor()"><b>Add Monitor</b></button>
+            <p class="signed-out-only login-hint">Sign in to add or remove monitors.</p>
             <div id="monitors"></div>
         <div id="uptimePercent"></div>
         </section>
         <section>
             <h2>Homelab</h2>
             <p>Have an Unraid or Proxmox VM? Use the configuration below to monitor its uptimes stats, such as CPU usage, RAM load, and disk storage</p>
+            <p class="homelab-note signed-in-only">Connection info is remembered in this browser while you're signed in, or can be saved on the server by the admin. <button type="button" id="homelab-forget">Forget saved info</button></p>
             <div class="homelab-section">
                 <h3>Unraid</h3>
-                <label for="unraid-url">URL:</label>
-                <input id="unraid-url" type="text"  placeholder="https://example.com">
-                <label for="unraid-api-key">API key:</label>
-                <input id="unraid-api-key" type="password"  placeholder="your-unraid-api-key">
-                <button id="unraid-btn" onclick="loadStats()">Connect</button>
+                <div class="homelab-controls signed-in-only">
+                    <label for="unraid-url">URL:</label>
+                    <input id="unraid-url" type="text"  placeholder="https://example.com">
+                    <label for="unraid-api-key">API key:</label>
+                    <input id="unraid-api-key" type="password"  placeholder="your-unraid-api-key">
+                    <button id="unraid-btn" onclick="loadStats()">Connect</button>
+                </div>
                 <div id="unraid-stats"></div>
             </div>
             <div class="homelab-section">
                 <h3>Proxmox</h3>
-                <label for="proxmox-url">URL:</label>
-                <input id="proxmox-url" type="text"  placeholder="https://example.com">
-                <label for="proxmox-token-id">Token ID:</label>
-                <input id="proxmox-token-id" type="text"  placeholder="root@pam!uptime">
-                <label for="proxmox-token-secret">Token secret</label>
-                <input id="proxmox-token-secret" type="password"  placeholder="your-token-uuid">
-                <label for="proxmox-node">Node:</label>
-                <input id="proxmox-node" type="text"  placeholder="pve">
-                <button id="proxmox-btn" onclick="loadStats()">Connect</button>
+                <div class="homelab-controls signed-in-only">
+                    <label for="proxmox-url">URL:</label>
+                    <input id="proxmox-url" type="text"  placeholder="https://example.com">
+                    <label for="proxmox-token-id">Token ID:</label>
+                    <input id="proxmox-token-id" type="text"  placeholder="root@pam!uptime">
+                    <label for="proxmox-token-secret">Token secret</label>
+                    <input id="proxmox-token-secret" type="password"  placeholder="your-token-uuid">
+                    <label for="proxmox-node">Node:</label>
+                    <input id="proxmox-node" type="text"  placeholder="pve">
+                    <button id="proxmox-btn" onclick="loadStats()">Connect</button>
+                </div>
                 <div id="proxmox-stats"></div>
             </div>
         </section>
@@ -80,5 +86,3 @@
     </main>
 </body>
 </html>
-
-<!-- This is a test note and will not show on the page for webhook test -->

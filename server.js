@@ -156,6 +156,22 @@ setInterval(async () => {
   catch (error) { console.error("Saving downtime:", error.message); }
 }, INTERVAL_MS);
 
+// SIGN-IN CHECKS
+// Leave GOOGLE_CLIENT_ID empty and everything stays public
+// Hides controls behind login if GOOGLE_CLIENT_ID is set
+const isSignedIn = req => {
+  if (!clientId) return true;
+  const session = sessions.get(cookie(req, "uptime_session"));
+  return session?.expires > Date.now();
+};
+const requireUser = (req, res, next) =>
+  isSignedIn(req) ? next() : res.status(401).json({ error: "Sign in to do that." });
+// Reject changes sent from other websites
+const sameOrigin = (req, res, next) =>
+  req.get("origin") && req.get("origin") !== `${req.protocol}://${req.get("host")}`
+    ? res.status(403).json({ error: "Refresh the page and try again." })
+    : next();
+
 // input checking
 const validIp = (req, res, next) =>
   net.isIPv4(req.query.ip) ? next() : res.status(400).json({ error: "invalid ip" });
@@ -214,10 +230,7 @@ app.get("/api/downtime", (req, res) => {
   res.set("Cache-Control", "no-store").json(notices);
 });
 
-app.delete("/api/downtime", (req, res) => {
-  if (req.get("origin") && req.get("origin") !== `${req.protocol}://${req.get("host")}`) {
-    return res.status(403).json({ error: "Refresh the page and try again." });
-  }
+app.delete("/api/downtime", requireUser, sameOrigin, (req, res) => {
   try {
     fs.writeFileSync(DOWNTIME_FILE, "{}");
     downtime = {};
@@ -260,13 +273,13 @@ app.get("/api/ping", validIp, async (req, res) => res.json(await pingHost(req.qu
 app.get("/api/monitor", (req, res) => res.json(store.targets));
 
 // Start monitoring, add IP to target list, save to json
-app.post("/api/monitor", validIp, (req, res) => {
+app.post("/api/monitor", requireUser, sameOrigin, validIp, (req, res) => {
   if (!store.targets.includes(req.query.ip)) store.targets.push(req.query.ip);
   save(); res.json({ monitoring: true });
 });
 
 // Stop monitoring, remove IP from array for monitoring, does not delete history
-app.delete("/api/monitor", validIp, (req, res) => {
+app.delete("/api/monitor", requireUser, sameOrigin, validIp, (req, res) => {
   store.targets = store.targets.filter(t => t !== req.query.ip);
   save(); res.json({ monitoring: false });
 });
@@ -277,21 +290,21 @@ app.get("/api/history", validIp, (req, res) => res.json({
   history: store.history[req.query.ip] ?? [],
 }));
 
-// HOMELAB STATS (credentials are submitted by the page and never persisted)
+// HOMELAB STATS 
 const { getAllStats } = require("./stats");
 
-// If Google sign-in is set up, only signed-in users can see homelab stats
-const requireUser = (req, res, next) => {
-  if (!clientId) return next();
-  const session = sessions.get(cookie(req, "uptime_session"));
-  if (session?.expires > Date.now()) return next();
-  res.status(401).json({ error: "Sign in to see homelab stats." });
-};
+// Anyone can see stats from the settings saved on the server.
+// Sending your own server details from the page requires sign-in.
+const sentSettings = body => ["unraid", "proxmox"].some(name =>
+  Object.values(body?.[name] ?? {}).some(value => typeof value === "string" && value.trim())
+);
 
-app.post("/api/stats", requireUser, async (req, res) => {
-  if (!req.is("application/json") ||
-      (req.get("origin") && req.get("origin") !== `${req.protocol}://${req.get("host")}`)) {
+app.post("/api/stats", sameOrigin, async (req, res) => {
+  if (!req.is("application/json")) {
     return res.status(403).json({ error: "Refresh the page and try again." });
+  }
+  if (sentSettings(req.body) && !isSignedIn(req)) {
+    return res.status(401).json({ error: "Sign in to enter server details." });
   }
   try {
     res.set("Cache-Control", "no-store").json(await getAllStats(req.body));

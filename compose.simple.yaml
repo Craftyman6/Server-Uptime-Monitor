@@ -1,0 +1,32 @@
+# Server Uptime Monitor: simple setup, no Tailscale or tunnel needed
+
+
+services:
+  app:
+    build: .
+    image: server-uptime-monitor:local
+    pull_policy: build
+    ports:
+      - "${PORT:-3000}:3000"
+    environment:
+      NODE_ENV: production
+      DATA_DIR: /data
+      # Set this (e.g. "uniquelocal") only when a reverse proxy sits in front of the app
+      TRUST_PROXY: ${TRUST_PROXY:-}
+      # Google sign-in needs HTTPS (or http://localhost); leave empty to run without sign-in
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      ALLOWED_EMAILS: ${ALLOWED_EMAILS:-}
+      ALLOW_SELF_SIGNED: ${ALLOW_SELF_SIGNED:-true}
+      # Optional saved homelab settings
+      UNRAID_URL: ${UNRAID_URL:-}
+      UNRAID_API_KEY: ${UNRAID_API_KEY:-}
+      PROXMOX_URL: ${PROXMOX_URL:-}
+      PROXMOX_TOKEN_ID: ${PROXMOX_TOKEN_ID:-}
+      PROXMOX_TOKEN_SECRET: ${PROXMOX_TOKEN_SECRET:-}
+      PROXMOX_NODE: ${PROXMOX_NODE:-}
+    volumes:
+      - app-data:/data
+    restart: unless-stopped
+
+volumes:
+  app-data:

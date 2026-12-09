@@ -8,12 +8,10 @@
 }
 
 body {
-    max-width: 40%;
-    width: 70%;
     min-height: 60%vh;
     max-height: 100%;
     margin: 0 auto;
-    padding: 70px 0px;
+    padding: 70px 100px;
     display: flex;
     align-content: center;
     box-sizing: border-box;
@@ -23,6 +21,7 @@ body {
 
 
 main {
+    width: 100%;
     padding: auto;
     border: 1px solid rgb(44, 55, 127);
     background-color: rgba(5, 13, 54, 0.885);
@@ -32,15 +31,27 @@ main {
     box-shadow: 0px 0px 20px 0px rgba(76, 47, 171, 0.5);
 }
 
+header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+}
+
 h1 {
     padding: auto;
     color: #afb5eb;
     font-size: 35px;
-    text-decoration: underline;
     text-decoration-thickness: 2px;
+    text-align: center;
     font-weight: 700;
     margin-top: 0px;
     margin-bottom: 40px;
+}
+
+header h1 {
+    grid-column: 2;
+    grid-row: 1;
+    margin: 0;
 }
 
 h2 {
@@ -50,6 +61,11 @@ h2 {
     text-decoration-thickness: 2px;
     font-weight: 700;
     margin-bottom: 25px;
+}
+
+header h2 {
+    grid-column: 1 / -1;
+    margin-top: 40px;
 }
 
 h3 {
@@ -114,11 +130,12 @@ section {
     background-color: #2a2e5393;
     color: #afb5eb;
     max-width: 20px;
-    border-radius: 2px;
+    border-radius: 10px;
     box-sizing: border-box;
     text-align: center;
+    padding: 10px;
     flex-basis: 100%;
-    max-width: 200px;
+    max-width: 400px;
 }
 
 #monitors{
@@ -153,9 +170,13 @@ section {
 .header-actions {
     position: relative;
     display: flex;
+    grid-column: 3;
+    grid-row: 1;
+    justify-self: end;
     justify-content: flex-end;
     align-items: center;
     gap: 16px;
+    margin: 0;
 }
 
 .header-actions #sign-in-button {
@@ -204,9 +225,25 @@ section {
 #downtime-list { max-height: 280px; overflow-y: auto; padding-left: 20px; }
 #downtime-list li { margin-bottom: 12px; overflow-wrap: anywhere; }
 
+@media (max-width: 1200px) {
+    header {
+        grid-template-columns: 1fr;
+    }
+
+    .header-actions {
+        grid-column: 1;
+        grid-row: 1;
+    }
+
+    header h1 {
+        grid-column: 1;
+        grid-row: 2;
+        margin-top: 20px;
+    }
+}
+
 @media (max-width: 768px) {
     body {
-        max-width: 70%;
         padding: 50px 0px;
     }
 
@@ -295,3 +332,25 @@ section {
     cursor: help;
 }
 .stat-row.stale .stat-label { color: #f1c40f; }
+
+.homelab-note {
+    font-size: 14px;
+    color: #afb5eb;
+}
+
+#homelab-forget {
+    padding: 4px 10px;
+    font-size: 13px;
+    margin-left: 6px;
+}
+
+/* Controls that need sign-in are hidden until the page knows you're signed in */
+body:not(.signed-in) .signed-in-only,
+body.signed-in .signed-out-only {
+    display: none !important;
+}
+
+.login-hint {
+    font-size: 14px;
+    color: #afb5eb;
+}

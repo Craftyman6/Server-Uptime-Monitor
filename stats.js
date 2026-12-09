@@ -137,6 +137,24 @@ function configValue(value, name, maxLength) {
   return value.trim();
 }
 
+// Optional defaults saved on the server (Dockhand stack variables / .env).
+const serverDefaults = {
+  unraid: {
+    url: process.env.UNRAID_URL || "",
+    apiKey: process.env.UNRAID_API_KEY || "",
+  },
+  proxmox: {
+    url: process.env.PROXMOX_URL || "",
+    tokenId: process.env.PROXMOX_TOKEN_ID || "",
+    tokenSecret: process.env.PROXMOX_TOKEN_SECRET || "",
+    node: process.env.PROXMOX_NODE || "",
+  },
+};
+const isEmpty = service => Object.values(service).every(v => !v);
+for (const [name, service] of Object.entries(serverDefaults)) {
+  if (!isEmpty(service)) console.log(`${name}: using saved server settings when the page leaves them blank`);
+}
+
 function normalizeConfig(input) {
   if (!input || typeof input !== "object" || Array.isArray(input)) {
     throw new Error("Invalid homelab configuration.");
@@ -147,6 +165,7 @@ function normalizeConfig(input) {
       !proxmox || typeof proxmox !== "object" || Array.isArray(proxmox)) {
     throw new Error("Invalid homelab configuration.");
   }
+  const fromServer = { unraid: false, proxmox: false };
   const config = {
     unraid: {
       url: configValue(unraid.url, "Unraid URL", 2048),
@@ -159,6 +178,12 @@ function normalizeConfig(input) {
       node: configValue(proxmox.node, "Proxmox node", 256),
     },
   };
+  for (const name of ["unraid", "proxmox"]) {
+    if (isEmpty(config[name]) && !isEmpty(serverDefaults[name])) {
+      config[name] = { ...serverDefaults[name] };
+      fromServer[name] = true;
+    }
+  }
   for (const service of [config.unraid, config.proxmox]) {
     if (service.url) {
       const url = new URL(service.url);
@@ -167,13 +192,13 @@ function normalizeConfig(input) {
       }
     }
   }
-  return config;
+  return { config, fromServer };
 }
 
 const settle = p => p.then(data => data, error => ({ configured: true, error: error.message }));
 
 async function getAllStats(input) {
-  const config = normalizeConfig(input);
+  const { config, fromServer } = normalizeConfig(input);
   const key = createHash("sha256").update(JSON.stringify(config)).digest("hex");
   let state = configurations.get(key);
   if (!state) {
@@ -214,6 +239,9 @@ async function getAllStats(input) {
   };
   unraid = withFallback("unraid", unraid);
   proxmox = withFallback("proxmox", proxmox);
+  // Let the page show that saved server settings are in use (the settings themselves stay here)
+  if (fromServer.unraid) unraid = { ...unraid, fromServer: true };
+  if (fromServer.proxmox) proxmox = { ...proxmox, fromServer: true };
   return { unraid, proxmox, time, history: state.history, historyLength: HISTORY_LENGTH, sampleMs: SAMPLE_MS };
 }
 
