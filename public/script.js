@@ -14,7 +14,7 @@ let clearingDowntime = false;
 
 function showDowntime(notices) {
     downtimeCount.textContent = notices.length;
-    downtimeCount.hidden = notices.length === 0;
+    downtimeCount.hidden = notices.length === 0 || !currentUser;
     downtimeAlert.setAttribute("aria-label", `Downtime notices: ${notices.length}`);
     downtimeList.replaceChildren();
     for (const notice of notices) {
@@ -353,6 +353,7 @@ async function setupLogin() {
         const box = document.getElementById("sign-in-button");
         const { clientId, nonce, user } = await authRequest("config");
         currentUser = user;
+        downtimeCount.hidden = !user || Number(downtimeCount.textContent) === 0;
         // Show the controls when signed in (or when Google sign-in isn't set up at all)
         document.body.classList.toggle("signed-in", Boolean(user) || !clientId);
         savedServers = [];
