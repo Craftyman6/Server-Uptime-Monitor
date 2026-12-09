@@ -89,6 +89,7 @@ app.post("/api/auth/logout", (req, res) => {
 // DATA_DIR lets Docker keep history on a volume; defaults to the working folder
 const SAVE_FILE = path.join(process.env.DATA_DIR || ".", "history.json");
 const DOWNTIME_FILE = path.join(process.env.DATA_DIR || ".", "downtime.json");
+const MY_SERVERS_FILE = path.join(process.env.DATA_DIR || ".", "myservers.json");
 const MAX_ENTRIES = 50;
 const INTERVAL_MS = 5000;
 
@@ -103,6 +104,18 @@ try { store = JSON.parse(fs.readFileSync(SAVE_FILE, "utf8")); } catch {}
 let downtime = {};
 try { downtime = JSON.parse(fs.readFileSync(DOWNTIME_FILE, "utf8")); }
 catch (error) { if (error.code !== "ENOENT") throw error; }
+
+// Saved servers are private to each verified Google account, outside public/.
+let myServers = {};
+try { myServers = JSON.parse(fs.readFileSync(MY_SERVERS_FILE, "utf8")); }
+catch (error) { if (error.code !== "ENOENT") throw error; }
+
+function saveMyServers(userId, servers) {
+  const updated = { ...myServers, [userId]: servers };
+  fs.writeFileSync(MY_SERVERS_FILE + ".tmp", JSON.stringify(updated, null, 2));
+  fs.renameSync(MY_SERVERS_FILE + ".tmp", MY_SERVERS_FILE);
+  myServers = updated;
+}
 
 // Write the storage to json
 const save = () => fs.writeFile(SAVE_FILE, JSON.stringify(store), () => {});
@@ -164,6 +177,51 @@ const validIp = (req, res, next) =>
   net.isIPv4(req.query.ip) ? next() : res.status(400).json({ error: "invalid ip" });
 
 // EXPRESS METHODS
+
+app.use("/api/my-servers", (req, res, next) => {
+  res.set("Cache-Control", "no-store");
+  const session = sessions.get(cookie(req, "uptime_session"));
+  if (!session || session.expires <= Date.now()) {
+    return res.status(401).json({ error: "Sign in to access My Servers." });
+  }
+  if (req.method !== "GET" &&
+      ((req.method === "POST" && !req.is("application/json")) ||
+       (req.get("origin") && req.get("origin") !== `${req.protocol}://${req.get("host")}`))) {
+    return res.status(403).json({ error: "Refresh the page and try again." });
+  }
+  req.user = session.user;
+  next();
+});
+
+app.get("/api/my-servers", (req, res) => {
+  res.json(myServers[req.user.id] ?? []);
+});
+
+app.post("/api/my-servers", (req, res) => {
+  const { name, ip } = req.body ?? {};
+  if (typeof name !== "string" || !name.trim() || name.length > 100 || !net.isIPv4(ip)) {
+    return res.status(400).json({ error: "Enter a server name (up to 100 characters) and a valid IP address." });
+  }
+  const servers = [...(myServers[req.user.id] ?? []), { id: randomBytes(16).toString("hex"), name: name.trim(), ip }];
+  try {
+    saveMyServers(req.user.id, servers);
+    res.status(201).json(servers);
+  } catch (error) {
+    console.error("Saving My Servers:", error.message);
+    res.status(500).json({ error: "Could not save your server." });
+  }
+});
+
+app.delete("/api/my-servers/:id", (req, res) => {
+  const servers = (myServers[req.user.id] ?? []).filter(server => server.id !== req.params.id);
+  try {
+    saveMyServers(req.user.id, servers);
+    res.json(servers);
+  } catch (error) {
+    console.error("Removing My Server:", error.message);
+    res.status(500).json({ error: "Could not remove your server." });
+  }
+});
 
 app.get("/api/downtime", (req, res) => {
   const notices = Object.entries(downtime).flatMap(([ip, outages]) =>

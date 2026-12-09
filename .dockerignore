@@ -5,4 +5,6 @@
 stack.env
 node_modules
 history.json
+myservers.json
+myservers.json.tmp
 *.log

@@ -272,6 +272,16 @@ ipInput.addEventListener("input", () => {
 let currentUser = null;
 let savedServers = [];
 
+async function myServersRequest(method = "GET", server, id) {
+    const response = await fetch("/api/my-servers" + (id ? "/" + encodeURIComponent(id) : ""), {
+        method,
+        ...(server ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(server) } : {}),
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "Could not load My Servers.");
+    return data;
+}
+
 // displays saved servers linked to gmail account
 function showMyServers() {
     const list = document.getElementById("my-servers");
@@ -292,11 +302,19 @@ function showMyServers() {
         removeButton.textContent = "×";
         removeButton.setAttribute("aria-label", `Remove ${server.name}`);
         const userId = currentUser?.id;
-        removeButton.onclick = () => {
+        removeButton.onclick = async () => {
             if (!currentUser || currentUser.id !== userId) return;
-            savedServers.splice(savedServers.indexOf(server), 1);
-            localStorage.setItem(`servers:${userId}`, JSON.stringify(savedServers));
-            showMyServers();
+            removeButton.disabled = true;
+            try {
+                const servers = await myServersRequest("DELETE", null, server.id);
+                if (currentUser?.id !== userId) return;
+                savedServers = servers;
+                showMyServers();
+            } catch (error) {
+                if (currentUser?.id === userId) alert(error.message);
+            } finally {
+                removeButton.disabled = false;
+            }
         };
         entry.append(" ", removeButton);
         list.appendChild(entry);
@@ -311,9 +329,14 @@ document.getElementById("save-server-button").onclick = async () => {
     const ip = await getIP();
     if (currentUser?.id !== userId) return;
     if (!name || !ip) return alert("Enter a server name and a valid URL or IP address.");
-    savedServers.push({ name, ip: ip.join(".") });
-    localStorage.setItem(`servers:${currentUser.id}`, JSON.stringify(savedServers));
-    showMyServers();
+    try {
+        const servers = await myServersRequest("POST", { name, ip: ip.join(".") });
+        if (currentUser?.id !== userId) return;
+        savedServers = servers;
+        showMyServers();
+    } catch (error) {
+        if (currentUser?.id === userId) alert(error.message);
+    }
 };
 
 async function authRequest(path, body) {
@@ -332,7 +355,7 @@ async function setupLogin() {
         currentUser = user;
         // Show the controls when signed in (or when Google sign-in isn't set up at all)
         document.body.classList.toggle("signed-in", Boolean(user) || !clientId);
-        savedServers = user ? JSON.parse(localStorage.getItem(`servers:${user.id}`) || "[]") : [];
+        savedServers = [];
         restoreHomelab(user);
         showMyServers();
         if (typeof loadStats === "function") loadStats();
@@ -343,6 +366,10 @@ async function setupLogin() {
             button.title = `Signed in as ${user.email}`;
             button.onclick = () => authRequest("logout", {}).then(setupLogin).catch(error => alert(error.message));
             box.replaceChildren(`${user.email} `, button);
+            const servers = await myServersRequest();
+            if (currentUser?.id !== user.id) return;
+            savedServers = servers;
+            showMyServers();
             return;
         }
         if (!clientId || !window.google?.accounts?.id) throw new Error("Google sign-in is unavailable. Refresh and try again.");
