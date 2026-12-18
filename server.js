@@ -37,6 +37,72 @@ const googleKeys = jose.then(({ createRemoteJWKSet }) =>
 const sessions = new Map();
 const cookieOptions = { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production" };
 const cookie = (req, name) => (req.headers.cookie || "").split(/;\s*/).find(value => value.startsWith(`${name}=`))?.slice(name.length + 1);
+
+async function verifyGoogleToken(credential, clientId) {
+  const [{ jwtVerify }, keys] = await Promise.all([jose, googleKeys]);
+  const { payload } = await jwtVerify(credential, keys, {
+    audience: clientId, issuer: ["accounts.google.com", "https://accounts.google.com"],
+    algorithms: ["RS256"], requiredClaims: ["exp", "sub", "email", "nonce"],
+  });
+  return payload;
+}
+
+function createAuthRouter({
+  clientId = process.env.GOOGLE_CLIENT_ID || "",
+  verifyToken = verifyGoogleToken,
+} = {}) {
+  const router = express.Router();
+  const sessions = new Map();
+
+  router.use((req, res, next) => {
+    if (req.method === "POST" && (!req.is("application/json") ||
+        (req.get("origin") && req.get("origin") !== `${req.protocol}://${req.get("host")}`))) {
+      return res.status(403).json({ error: "Refresh the page and try again." });
+    }
+    next();
+  });
+
+  router.get("/config", (req, res) => {
+    const nonce = cookie(req, "uptime_nonce") || randomBytes(16).toString("hex");
+    const session = sessions.get(cookie(req, "uptime_session"));
+    res.cookie("uptime_nonce", nonce, { ...cookieOptions, maxAge: 600000 });
+    res.set("Cache-Control", "no-store").json({
+      clientId,
+      nonce,
+      user: session?.expires > Date.now() ? session.user : null,
+    });
+  });
+
+  router.post("/google", async (req, res) => {
+    if (!clientId) return res.status(503).json({ error: "Google sign-in is not configured." });
+    try {
+      const payload = await verifyToken(req.body?.credential, clientId);
+      if (payload.email_verified !== true || !cookie(req, "uptime_nonce") ||
+          payload.nonce !== cookie(req, "uptime_nonce")) {
+        throw new Error("Invalid identity");
+      }
+      const id = randomBytes(32).toString("hex");
+      const maxAge = Math.min(3600000, payload.exp * 1000 - Date.now());
+      sessions.delete(cookie(req, "uptime_session"));
+      sessions.set(id, { user: { id: payload.sub, email: payload.email }, expires: Date.now() + maxAge });
+      setTimeout(() => sessions.delete(id), maxAge).unref();
+      res.clearCookie("uptime_nonce", cookieOptions)
+        .cookie("uptime_session", id, { ...cookieOptions, maxAge })
+        .json({ ok: true });
+    } catch (error) {
+      console.error("Google sign-in:", error.code || error.message);
+      res.status(401).json({ error: "Google sign-in failed. Refresh and try again." });
+    }
+  });
+
+  router.post("/logout", (req, res) => {
+    sessions.delete(cookie(req, "uptime_session"));
+    res.clearCookie("uptime_session", cookieOptions).json({ ok: true });
+  });
+
+  return router;
+}
+
 app.use(express.json({ limit: "8kb" }));
 app.use(express.static("public"));
 
@@ -314,4 +380,9 @@ app.post("/api/stats", sameOrigin, async (req, res) => {
 });
 
 const PORT = Number(process.env.PORT) || 3000;
-app.listen(PORT, () => console.log(`http://localhost:${PORT}`));
+if (require.main === module) {
+  app.listen(PORT, () => console.log(`http://localhost:${PORT}`));
+}
+
+module.exports = app;
+module.exports.createAuthRouter = createAuthRouter;
